@@ -1,0 +1,465 @@
+/* Owner: UI. All styles. Theme: a wind-chime shop at dusk. Art is local only (assets/img/chime: painted
+   background layers, bells, gift box; all ChatGPT paintings, about 230 KB); nothing is loaded from other sites. */
+/* Local font subsets (assets/fonts/build_fonts.py makes them): no Google Fonts, about 40 KB in all.
+   The brush font holds only the characters of the sign, level label and dialog titles; add new ones there. */
+/* cute rounded lettering for every label that sits on a picture frame: ZCOOL KuaiLe, subset to those characters only */
+@font-face{font-family:"ZCOOL KuaiLe";src:url(../assets/fonts/kuaile-sub.woff2) format("woff2");font-weight:400;font-display:block}
+@font-face{font-family:Fredoka;src:url(../assets/fonts/fredoka-400.woff2) format("woff2");font-weight:400 500;font-display:swap;unicode-range:U+20-7E,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2026}
+@font-face{font-family:Fredoka;src:url(../assets/fonts/fredoka-600.woff2) format("woff2");font-weight:600;font-display:swap;unicode-range:U+20-7E,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2026}
+@font-face{font-family:Fredoka;src:url(../assets/fonts/fredoka-700.woff2) format("woff2");font-weight:700 900;font-display:swap;unicode-range:U+20-7E,U+B7,U+D7,U+2013-2014,U+2018-2019,U+201C-201D,U+2026}
+:root{color-scheme:light dark;
+  --plate:light-dark(#2d2146a8,#150f26c4);--line:#ffe6c04d;--gold:#ffd98a;--txt:#fff8ee;--mut:#f3e9ff;
+  --paper:#fff8ec;--note:linear-gradient(#fffaf088,#f3e3c688);--paper2:#e8d3b4;--ink:#4a2a3a;--acc:#d6493a;--acc2:#a52f1f;--plum:#7a4a9a;
+  --cw:48px}
+/* UI art: one ChatGPT-painted set in a cute chibi ancient-Chinese style (assets/img/ui): rod caps, knot, hook,
+   tassel, pill buttons, tool tile, round button, sign. Every picture is shown at its own width:height, never stretched;
+   only the rod's plain middle is stretched, and it looks the same at any width. */
+:root{--rod:url(../assets/img/ui/rod.webp);--capL:91;--capR:94;--knot:url(../assets/img/ui/knot.webp);--knr:76/160;
+  --hook:url(../assets/img/ui/hook.webp);--hkr:45/80;--tassel:url(../assets/img/ui/tassel.webp);--tsr:83/150;
+  --cord:repeating-linear-gradient(-58deg,#e65a4a 0 2px,#b8352b 2px 3.2px);--tool-ic:#c4574a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#8f86c8;color:var(--txt);font:16px/1.5 Fredoka,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+img{-webkit-user-drag:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- moving background ---------- */
+.sky{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+/* the painting keeps its 2:3 shape and covers the screen, like background-size:cover */
+.sky-in{position:absolute;left:50%;top:50%;width:max(100vw,calc(100dvh * 2 / 3));aspect-ratio:2/3;translate:-50% -50%}
+.sky-in>*{position:absolute;display:block}
+.sky .base{inset:0;width:100%;height:100%}
+/* scenes 1-5 (chapters 2-6, or the album pick): one painted picture over the dusk garden, fading in */
+.sky .scn{inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s ease;z-index:1}
+.sky:not([data-scene="0"]) .scn{opacity:1}
+.sky:not([data-scene="0"]) .sky-in>:is(.moon,.lake,.wis,.maple){display:none}
+.sky:is([data-scene="2"],[data-scene="4"],[data-scene="5"]) .cloud{display:none}
+.sky .cloud{z-index:2}
+.sky::after{content:"";position:absolute;inset:0;background:linear-gradient(#1b1430b0,#1b143000 17%,#0000 74%,#24162ca0),light-dark(#0000,#0a0820a0)}
+.moon{left:78.2%;top:14.1%;width:18%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:radial-gradient(closest-side,#fff6dc66,#fff6dc22 45%,#0000);animation:glow 5s ease-in-out infinite alternate}
+@keyframes glow{to{scale:1.25;opacity:.6}}
+.cloud{left:-45%;width:42%;height:4.2%;border-radius:50%;background:radial-gradient(closest-side,#ffe9f4c0,#ffd6e866 55%,#0000);filter:blur(2px);opacity:.75;animation:drift 110s linear infinite}
+.c1{top:21%;animation-delay:-40s}.c2{top:38%;width:30%;animation-duration:140s;animation-delay:-100s;opacity:.55}.c3{top:53%;width:50%;height:3.4%;animation-duration:95s;animation-delay:-10s;opacity:.6}
+@keyframes drift{to{translate:360% 0}}
+/* the lake: little sparkles that slide sideways and breathe */
+.lake{left:0;right:0;top:73.8%;height:6.2%;mix-blend-mode:screen;opacity:.7;
+  background:radial-gradient(9px 1.4px,#fff6e6cc 40%,#0000) 0 0/46px 9px,radial-gradient(14px 1.2px,#ffe2f0aa 40%,#0000) 21px 4px/70px 11px;
+  -webkit-mask-image:linear-gradient(#0000,#000 30%,#000 75%,#0000);mask-image:linear-gradient(#0000,#000 30%,#000 75%,#0000);
+  animation:glint 7s linear infinite,breathe 3.2s ease-in-out infinite alternate}
+@keyframes glint{to{background-position:46px 0,-49px 4px}}
+@keyframes breathe{from{opacity:.35}to{opacity:.85}}
+/* the foliage sways from where its branch enters the picture */
+.wis{left:0;top:7.5%;width:41.1%;transform-origin:0 15%;animation:swayL 6.5s ease-in-out infinite alternate}
+.maple{left:73.2%;top:14.4%;width:26.8%;transform-origin:100% 45%;animation:swayR 7.8s ease-in-out infinite alternate;animation-delay:-3s}
+@keyframes swayL{from{rotate:-1.1deg}to{rotate:1.5deg}}
+@keyframes swayR{from{rotate:1.2deg}to{rotate:-1.4deg}}
+#petals{position:absolute;inset:0;width:100%;height:100%}
+
+.app{position:relative;z-index:1;max-width:720px;height:100vh;height:100dvh;margin:0 auto;padding:0 12px;display:flex;flex-direction:column}
+
+/* ---------- text on a picture frame ----------
+   Each frame picture (plaque, ribbon, buttons) has a plain face; its decorations (clouds, blossoms, tassels) sit
+   around it. The frame is a size container, and its label lives in a ".t" box placed exactly over that face
+   (--safe: top right bottom left, measured on the picture). The label is centred in the face and its size is a
+   share of the frame's height (cqh), so it keeps the same place and proportion at every screen size. If a long
+   string or a fallback font would still overflow, View's fit() shrinks it (--fk) until it fits. */
+.fr{position:relative;container-type:size}
+.fr>.t{position:absolute;inset:var(--safe);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  align-items:safe center;justify-content:safe center;gap:.12em;overflow:visible;white-space:nowrap;
+  font:400 calc(var(--fs) * var(--fk, 1))/1 "ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif}
+/* letter-spacing adds space after the last glyph too; the same indent before the first keeps the word centred */
+.fr>.t,.fr>.t>*{letter-spacing:var(--ls,0);text-indent:var(--ls,0)}
+.fr>.t>*{display:block;font:inherit;line-height:1}
+.plq{--safe:17.5% 22.5% 35.5% 22.5%}            /* plaque.webp 520x256: face between the cloud scrolls, above the tassels */
+.rbn{--safe:33% 18% 25% 18%}                    /* ribbon.webp 440x138: below the two blossoms */
+.bs{--safe:14.5% 23.5% 22% 23.5%}               /* btn-s1/s2 300x95: between the end clouds / blossoms */
+.bl{--safe:9.5% 20% 23.5% 20%}                  /* btn-l1 600x147 */
+.bl.alt{--safe:15.5% 17.5% 17.5% 17.5%}         /* btn-l2 600x102 */
+
+/* ---------- header: glass plates over the carved beam ---------- */
+header{position:relative;z-index:2;padding:calc(10px + env(safe-area-inset-top)) 0 4px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:clamp(3px,1.6vw,8px)}
+.hl{justify-self:start;display:flex;gap:clamp(3px,1.6vw,8px)}.hr{justify-self:end;display:flex;gap:clamp(3px,1.6vw,8px)}
+.hud{position:relative;width:clamp(96px,32vw,128px);aspect-ratio:520/256;background:url(../assets/img/ui/plaque.webp) 0 0/100% 100% no-repeat;filter:drop-shadow(0 4px 6px #1b143066)}
+.hud .t{--fs:28cqh;--ls:.04em;color:#c8372a;gap:.1em}
+.hud .t span{font-size:.6em;color:#8a5a4a;letter-spacing:.06em;text-indent:.06em}
+.hbtn{background:url(../assets/img/ui/round.webp) center/100% 100% no-repeat;border:0;border-radius:50%;width:clamp(36px,11.6vw,44px);height:clamp(36px,11.6vw,44px);padding:0;display:grid;place-items:center;color:#fff8ee;filter:drop-shadow(0 3px 5px #1b143077);transition:scale .1s}
+.hbtn svg{filter:drop-shadow(0 1px 0 #a0302499)}
+.hbtn svg{width:48%;height:48%}
+.hbtn:active{scale:.92}
+
+/* ---------- orders: three pre-ordered strings, paper tags with a red string ---------- */
+.orders{display:flex;justify-content:center;align-items:stretch;gap:5px;margin:10px 0 0;padding:8px 0 0;list-style:none;min-height:60px}
+.orders li{position:relative;flex:none}
+/* order card: a silk-wrapped bundle (assets/img/ui/order.webp, 360x166); the bell sits in its round window, the name on its paper label */
+.orders li.o{flex:0 1 116px;align-self:flex-start;container-type:inline-size;aspect-ratio:360/166;margin-top:-8px;background:url(../assets/img/ui/order.webp) 0 0/100% 100% no-repeat;color:var(--ink);filter:drop-shadow(0 3px 5px #1b143055)}
+
+.orders li.o img{position:absolute;left:9%;top:43%;width:21%;height:46%;object-fit:contain;filter:drop-shadow(0 1px 1.5px #4a2a3a55)}
+.orders li.o span{position:absolute;left:34%;right:8%;top:43%;bottom:9%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.12;overflow:hidden}
+.orders li.o b{font-size:min(11.5px,11cqw);font-weight:600;white-space:nowrap}
+.orders li.o small{font-size:min(9px,8.6cqw);color:#8a6a55;white-space:nowrap}
+.orders li.more{width:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:12px;background:url(../assets/img/chime/tag.webp) 50% 0/contain no-repeat;color:#7a4a2a;line-height:1}
+.orders li.more b{font-size:14px;font-weight:700}.orders li.more small{font-size:11px}
+.orders li.in{animation:oin .5s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes oin{from{opacity:0;translate:0 -16px;rotate:-6deg}}
+.orders li.got{animation:ogot .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes ogot{40%{scale:1.12}}
+.orders li.got::after{content:"已送出";position:absolute;right:6%;top:40%;padding:2px 5px;border:2px solid var(--acc);border-radius:6px;color:var(--acc);background:#fff8ecee;font-size:11px;font-weight:700;line-height:1.1;rotate:12deg;animation:stamp .35s cubic-bezier(.3,1.8,.5,1) both}
+@keyframes stamp{from{scale:2.2;opacity:0}}
+.orders li.out{animation:oout .35s ease-in forwards}
+@keyframes oout{to{opacity:0;translate:0 -18px;scale:.8}}
+.orders.empty{visibility:hidden}
+.tip{align-self:center;max-width:94%;margin:8px 0 0;padding:5px 12px;border-radius:10px;background:var(--note);border:1.5px solid #d9b878;box-shadow:0 3px 8px #1b143044;color:var(--ink);font-size:13px;line-height:1.4;text-align:center}
+.tip:empty{display:none}
+
+/* ---------- board: rods, cords and bells (positions come from view.js) ---------- */
+.board{position:relative;z-index:0;flex:1 1 0;min-height:0;margin:6px -6px 0;touch-action:manipulation}
+/* rod: the painted pole is cut in three (cap, pole, cap); the pole stretches to the row's width */
+.rod{position:absolute;height:calc(var(--cw) * .42);z-index:1;pointer-events:none;border-style:solid;border-color:transparent;border-width:0;
+  border-image:var(--rod) 0 var(--capR) 0 var(--capL) fill / 0 calc(var(--cw) * .42 * var(--capR) / 64) 0 calc(var(--cw) * .42 * var(--capL) / 64) stretch;filter:drop-shadow(0 4px 5px #1b143088)}
+.shelf{position:absolute;z-index:2;border:0;padding:0;background:none;border-radius:10px;transition:background .2s}
+/* the cord: knotted round the rod at the top, a hook tied on for each of the 4 places, a tassel at the end */
+.shelf::before{content:"";position:absolute;left:50%;top:calc(var(--cw) * .3);bottom:calc(var(--cw) * .4);width:max(2px,calc(var(--cw) * .055));translate:-50% 0;border-radius:2px;background:var(--cord);box-shadow:0 0 0 .5px #0002;transition:box-shadow .4s,filter .4s}
+.shelf .knot{position:absolute;left:50%;top:calc(var(--cw) * -.12);height:calc(var(--cw) * .5);aspect-ratio:var(--knr);translate:-50% 0;background:var(--knot) 0 0/100% 100%;pointer-events:none;filter:drop-shadow(0 2px 2px #1b143066)}
+.shelf .hk{position:absolute;left:50%;top:calc(var(--cw) * (.4 + var(--s) * 1.16));height:calc(var(--cw) * .26);aspect-ratio:var(--hkr);translate:-50% 0;background:var(--hook) 0 0/100% 100%;pointer-events:none;filter:drop-shadow(0 1px 1.5px #1b143088);transition:filter .3s}
+.shelf::after{content:"";position:absolute;left:50%;bottom:calc(var(--cw) * .02);height:calc(var(--cw) * .42);aspect-ratio:var(--tsr);translate:-50% 0;background:var(--tassel) 0 0/100% 100%;transform-origin:50% 0;filter:drop-shadow(0 2px 2px #1b143066);animation:tas 3s ease-in-out infinite alternate;animation-delay:calc(var(--k) * -.4s)}
+@keyframes tas{from{rotate:-6deg}to{rotate:6deg}}
+.shelf:active{background:#ffffff10}
+.shelf.sel{background:#fff6d812}
+.shelf.sel::before{box-shadow:0 0 8px 1px #ffe7a8;filter:brightness(1.25)}
+.shelf.sel .hk{filter:drop-shadow(0 0 3px #fff2c0)}
+.shelf.hint{animation:hint 1s ease-in-out infinite}
+@keyframes hint{50%{background:#ffd98a2e;box-shadow:0 0 0 2px #ffd98aaa}}
+.shelf.done::before{box-shadow:0 0 12px 1px #ffd27a;filter:brightness(1.3)}
+.shelf.done .hk,.shelf.done .knot{filter:drop-shadow(0 0 4px #ffd27a)}
+.shelf.done::after{filter:drop-shadow(0 0 5px #ffd27a)}
+.shelf.serve::before{animation:cord 1.2s ease-out}
+@keyframes cord{30%{box-shadow:0 0 22px 3px #ffe08a}}
+/* a sent string leaves a little paper tag with a red tick on its cord */
+.shelf .sent{display:none;position:absolute;left:50%;top:calc(var(--cw) * .58);width:calc(var(--cw) * .7);aspect-ratio:122/256;translate:-50% 0;background:url(../assets/img/chime/tag.webp) 0 0/100% 100%;transform-origin:50% 0;animation:tas 3.4s ease-in-out infinite alternate}
+.shelf .sent::after{content:"";position:absolute;left:22%;right:22%;top:46%;aspect-ratio:1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.3 5 9l4.8-6' fill='none' stroke='%23c8372a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+/* a sent string: its cord, knot, hooks and tassel went into the gift box; only the paper tag is left on the rod */
+.shelf.gone::before,.shelf.gone::after,.shelf.gone .knot,.shelf.gone .hk{visibility:hidden}
+.shelf.gone .sent{top:calc(var(--cw) * -.08)}
+.shelf.gone .sent{display:block;animation:tagin .5s cubic-bezier(.3,1.6,.5,1) both,tas 3.4s ease-in-out .5s infinite alternate}
+@keyframes tagin{from{scale:.3;opacity:0}}
+.bell{position:absolute;z-index:3;width:var(--cw);height:var(--cw);margin:calc(var(--cw) / -2) 0 0 calc(var(--cw) / -2);pointer-events:none;will-change:transform;transition:opacity .3s}
+.bell .bi{width:96%;height:96%;margin:2% 0 0 2%;transform-origin:50% 4%;animation:sway 3.6s ease-in-out infinite alternate;animation-delay:calc(var(--k) * -.45s)}
+@keyframes sway{from{transform:rotate(-2.2deg)}to{transform:rotate(2.2deg)}}
+.bell img{display:block;width:100%;height:100%;filter:drop-shadow(0 3px 4px #2a183088);transition:filter .25s}
+/* picked run: hangs still, a glowing outline that follows each bell's own shape */
+.bell.lift img{filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff6d8) drop-shadow(0 0 calc(var(--cw) * .2) #ffd24a)}
+.bell.lift .bi{animation:none}
+.bell.lit img{filter:drop-shadow(0 0 calc(var(--cw) * .2) #fff0b8)}
+.bell.gone{opacity:0}
+.bell.fly,.bell.packing{z-index:20}
+/* 专用挂钩: jade hooks, and a small tag at the foot of the cord (in place of the tassel) showing the one bell it takes */
+.shelf.only .hk{filter:hue-rotate(105deg) saturate(1.25) brightness(1.05) drop-shadow(0 0 2px #9ff0c8) drop-shadow(0 1px 1.5px #1b143088)}
+.shelf.only.sel .hk{filter:hue-rotate(105deg) saturate(1.25) brightness(1.15) drop-shadow(0 0 4px #c8ffe0)}
+.shelf.only::after{display:none}
+.shelf .tag{display:none}
+.shelf.only .tag{display:block;position:absolute;left:50%;bottom:calc(var(--cw) * -.14);width:calc(var(--cw) * .72);aspect-ratio:1;translate:-50% 0;transform-origin:50% -20%;
+  border-radius:50%;background:radial-gradient(circle at 40% 35%,#fffaf0,#f4e6cf 70%);border:max(1.5px,calc(var(--cw) * .05)) solid #7cc9a2;
+  box-shadow:0 0 0 max(1px,calc(var(--cw) * .02)) #fff8 inset,0 2px 3px #1b143066;animation:tas 3.2s ease-in-out infinite alternate;pointer-events:none}
+.shelf.only .tag::before{content:"";position:absolute;left:50%;bottom:100%;width:max(1.5px,calc(var(--cw) * .04));height:calc(var(--cw) * .12);translate:-50% 0;background:#7cc9a2}
+.shelf.only .tag img{position:absolute;inset:8%;width:84%;height:84%;object-fit:contain}
+.shelf.gone .tag{display:none}
+/* 封条: two crossed strips of rice paper over a sealed cord and a red stamp with the number of cords still to serve */
+.bell.sealed img{filter:saturate(.7) brightness(.88) drop-shadow(0 3px 4px #2a183088)}
+.seal{position:absolute;z-index:4;pointer-events:none}
+.seal .sp,.tseal .sp{position:absolute;left:50%;top:7%;height:84%;width:calc(var(--cw) * .32);translate:-50% 0;border-radius:2px;backdrop-filter:blur(.6px);
+  background:repeating-linear-gradient(180deg,#0000 0 12px,#c8372a14 12px 13px),linear-gradient(90deg,#fbf3df99,#fffaeeaa 50%,#f6ead099);
+  border-left:max(1px,calc(var(--cw) * .03)) double #c8372a99;border-right:max(1px,calc(var(--cw) * .03)) double #c8372a99;box-shadow:0 1px 3px #3a201833}
+.seal .sp.a,.tseal .sp.a{rotate:11deg}.seal .sp.b,.tseal .sp.b{rotate:-11deg}
+.seal .stamp,.tseal .stamp{position:absolute;left:50%;top:44%;width:calc(var(--cw) * .74);aspect-ratio:1;translate:-50% -50%;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 38% 32%,#e8584a,#b92a20 70%);border:max(1.5px,calc(var(--cw) * .045)) solid #fff3d6;box-shadow:0 2px 4px #3a201866,0 0 0 max(1px,calc(var(--cw) * .02)) #b92a20;
+  color:#fff6e0;font:calc(var(--cw) * .44)/1 "ZCOOL KuaiLe","PingFang SC",sans-serif;text-shadow:0 1px 1px #7a1a1288}
+.seal .stamp span,.tseal .stamp span{translate:0 4%}
+/* 连环铃: the red thread (svg under the bells) and a small red knot on each tied bell */
+.threads{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible;filter:drop-shadow(0 1.5px 1px #3a101066)}
+.threads .th,.tlink .th{fill:none;stroke:#d2342a;stroke-width:max(2.4px,calc(var(--cw) * .07));stroke-linecap:round}
+.threads .hl,.tlink .hl{fill:none;stroke:#ff9a7e;stroke-width:max(.8px,calc(var(--cw) * .022));stroke-linecap:round;stroke-dasharray:3 5;opacity:.75}
+.threads .ttag rect{fill:#fff3dc;stroke:#d2342a;stroke-width:1.4px}
+.threads .ttag text{fill:#c8372a;font-family:'ZCOOL KuaiLe','Kuaile',system-ui,sans-serif;font-weight:700;text-anchor:middle}
+.bell .tk{position:absolute;left:50%;top:44%;width:calc(var(--cw) * .24);aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 38% 34%,#ff7a62,#c8261c 65%);box-shadow:0 0 0 max(1px,calc(var(--cw) * .025)) #fff2dc,0 1px 2px #3a101088;opacity:0;scale:.3;transition:opacity .35s,scale .35s cubic-bezier(.3,1.6,.5,1)}
+.bell .tk::before,.bell .tk::after{content:"";position:absolute;top:70%;width:28%;height:70%;border-radius:2px;background:#c8261c}
+.bell .tk::before{left:18%;rotate:22deg}.bell .tk::after{right:18%;rotate:-22deg}
+.bell.tied .tk{opacity:1;scale:1}
+.bell.fly .tk,.bell.packing .tk{transition:none}
+.tlink{position:relative;width:calc(var(--cw) * 2.8);height:calc(var(--cw) * 2.4);background:linear-gradient(90deg,#0000 calc(27% - 1.5px),#b0573c calc(27% - 1.5px) calc(27% + 1.5px),#0000 0 calc(73% - 1.5px),#b0573c calc(73% - 1.5px) calc(73% + 1.5px),#0000 0) 0 0/100% 72% no-repeat}
+.tlink svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tlink .tb{position:absolute;width:var(--cw);height:var(--cw);translate:-50% -50%}.tlink .tb img{width:100%;height:100%}
+.tlink .tb.a{left:27%;top:42%}.tlink .tb.b{left:73%;top:68%}
+.tlink .tk{position:absolute;left:50%;top:44%;width:calc(var(--cw) * .24);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle at 38% 34%,#ff7a62,#c8261c 65%);box-shadow:0 0 0 2px #fff2dc}
+/* new bell card (View.meet) */
+.card.meet .meetb{width:104px;height:104px;margin:-2px auto 0;border-radius:50%;background:radial-gradient(circle,#fff6dc 0 35%,#ffe9b833 62%,#0000 72%)}
+.card.meet .mi{width:100%;height:100%;transform-origin:50% 6%;animation:msw 2.6s ease-in-out infinite alternate}
+.card.meet .mi img{width:100%;height:100%;filter:drop-shadow(0 4px 5px #6a3a2055)}
+@keyframes msw{from{rotate:-5deg}to{rotate:5deg}}
+.card.meet .mname{margin:2px 0 2px;font:400 26px/1.2 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#a2402e;letter-spacing:2px}
+.card.meet .msrc{margin:0 0 8px;font-size:13px;color:#9a7050}
+.card.meet .mstory{margin:0 2px 10px;font-size:15px;line-height:1.65;text-align:left;text-indent:2em}
+.card.meet .mdots{display:flex;gap:7px;justify-content:center;margin:0 0 10px}
+.card.meet .mdots i{width:8px;height:8px;border-radius:50%;background:#e6cdb6}.card.meet .mdots i.on{background:#d4574a}
+.mfly{position:fixed;z-index:80;pointer-events:none}.mfly img{width:100%;height:100%}
+/* first-time explanation card */
+.teach{--cw:52px;display:flex;justify-content:center;margin:4px 0 8px}
+.tseal{position:relative;width:calc(var(--cw) * 1.4);height:calc(var(--cw) * 2.4);background:linear-gradient(90deg,#0000 calc(50% - 1.5px),#b0573c calc(50% - 1.5px) calc(50% + 1.5px),#0000 0)}
+.tseal .stamp{top:50%}
+.tseal .tb{position:absolute;left:50%;width:var(--cw);height:var(--cw);translate:-50% 0;filter:saturate(.7) brightness(.9)}.tseal .tb:nth-child(1){top:8%}.tseal .tb:nth-child(2){top:52%}.tseal .tb img{width:100%;height:100%}
+.thook{position:relative;width:calc(var(--cw) * 1.4);height:calc(var(--cw) * 2.2);background:linear-gradient(90deg,#0000 calc(50% - 1.5px),#b0573c calc(50% - 1.5px) calc(50% + 1.5px),#0000 0) 0 0/100% 70% no-repeat}
+.thook .hk{position:absolute;left:50%;height:calc(var(--cw) * .5);aspect-ratio:var(--hkr);translate:-50% 0;background:var(--hook) 0 0/100% 100%;filter:hue-rotate(105deg) saturate(1.25) drop-shadow(0 0 2px #9ff0c8)}
+.thook .hk:nth-child(1){top:12%}.thook .hk:nth-child(2){top:40%}
+.thook .tag{position:absolute;left:50%;bottom:0;width:calc(var(--cw) * .9);aspect-ratio:1;translate:-50% 0;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fffaf0,#f4e6cf 70%);border:3px solid #7cc9a2;box-shadow:0 2px 3px #1b143044}
+.thook .tag img{position:absolute;inset:8%;width:84%;height:84%;object-fit:contain}
+.fx{position:absolute;pointer-events:none;z-index:25}
+.petal{width:10px;height:8px;border-radius:70% 0 70% 0;opacity:0;animation:fall 3.4s ease-in forwards}
+@keyframes fall{0%{opacity:0;transform:translate(0,0) rotate(0)}15%{opacity:.95}100%{opacity:0;transform:translate(var(--dx),40vh) rotate(540deg)}}
+/* gift box: open box, then the lid drops on, then the tied box with its bow */
+.gift{position:absolute;z-index:22;pointer-events:none}
+.gift img{position:absolute;display:block}
+.gift .g0{left:0;bottom:0;width:100%}
+.gift .g1{left:-1%;width:102%;top:-30%;opacity:0;translate:0 -70%;transition:translate .22s cubic-bezier(.5,0,.9,.5),opacity .1s}
+.gift .g2{left:-4%;width:108%;bottom:0;opacity:0}
+.gift.lid .g1{opacity:1;translate:0 0}
+.gift.tied .g2{opacity:1}
+.gift.tied .g0,.gift.tied .g1{opacity:0}
+.gfly{position:fixed;z-index:15;pointer-events:none}
+.gfly img{display:block;width:100%;filter:drop-shadow(0 6px 8px #1b143088)}
+
+/* ---------- toolbar: paper buttons over the railing ---------- */
+.tools{margin:0 -12px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tools button{position:relative;background:url(../assets/img/ui/tile.webp) 0 0/100% 100% no-repeat;color:var(--ink);border:0;border-radius:0;aspect-ratio:240/163;min-height:0;padding:9% 0 2%;filter:drop-shadow(0 4px 6px #1b143066);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:400 15px/1.15 "ZCOOL KuaiLe","PingFang SC",sans-serif;letter-spacing:.06em;text-indent:.06em}
+.tools button svg{width:24px;height:24px;color:var(--tool-ic)}
+.tools button:disabled{opacity:.55;cursor:default}
+/* dead end: the button that gets the player out glows and breathes */
+.tools button.need{z-index:1;animation:need 1.5s ease-in-out infinite}
+@keyframes need{0%,100%{filter:drop-shadow(0 0 2px #fff3c4) drop-shadow(0 0 5px #ffc93a) drop-shadow(0 3px 5px #1b143066);scale:1}50%{filter:drop-shadow(0 0 3px #fff6d0) drop-shadow(0 0 10px #ffc93a) drop-shadow(0 0 16px #ffb02a);scale:1.08}}
+.pbtn{position:relative}
+.pbtn>.badge{top:-8px;right:-6px}
+.tools button:active:not(:disabled){translate:0 2px;scale:.97}
+.badge{position:absolute;top:-6px;right:-4px;min-width:22px;height:22px;display:grid;place-items:center;background:var(--acc);color:#fff;border-radius:999px;font-size:12px;line-height:1;padding:0 6px;box-shadow:0 2px 0 #0003}
+.badge[hidden],.badge.coin[hidden]{display:none}
+.badge.ad{background:#2a6fd6}
+.badge svg{width:10px!important;height:10px!important;color:#fff!important}
+
+/* ---------- dialogs ---------- */
+.modal{position:fixed;inset:0;background:#1b143099;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px;z-index:9;animation:fade .25s}
+.modal[hidden]{display:none}
+@keyframes fade{from{opacity:0}}
+/* the dialog: a pink cloud-and-blossom frame (assets/img/ui/panel.webp). Only its plain rim and plain cream middle
+   stretch with the dialog's size; the four decorated corners keep their shape. */
+.card{position:relative;isolation:isolate;background:none;color:var(--ink);border:1px solid transparent;border-image:url(../assets/img/ui/panel.webp) 72 108 90 108 fill / 36px 54px 45px 54px stretch;padding:34px 26px 34px;width:min(100%,350px);text-align:center;filter:drop-shadow(0 18px 26px #1b143088);animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pop{from{scale:.86;opacity:0}}
+/* the title sits on a coral ribbon that rides over the top edge of the frame */
+.card h2{width:216px;aspect-ratio:440/138;margin:-62px auto 8px;padding:0;background:url(../assets/img/ui/ribbon.webp) 0 0/100% 100% no-repeat}
+.card h2 .t{--fs:36cqh;--ls:.06em;color:#c8372a}
+.card p{margin:6px 0 14px}
+.card .small{font-size:13px;color:#7a6650;margin:-6px 0 14px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.pbtn{width:132px;aspect-ratio:300/95;padding:0;border:0;background:url(../assets/img/ui/btn-s1.webp) 0 0/100% 100% no-repeat;color:#fff;text-shadow:0 1px 2px #b83a2c;filter:drop-shadow(0 3px 4px #4a2a3a33)}
+.pbtn .t{--fs:36cqh;--ls:.04em}
+.pbtn.alt{background-image:url(../assets/img/ui/btn-s2.webp);color:#8a3a3a;text-shadow:none}
+.pbtn:active{translate:0 2px;scale:.98}
+.card.win{padding-top:70px;margin-top:60px}
+.card.win h2{margin-top:0}
+.cele{position:absolute;left:50%;top:-64px;translate:-50% 0;width:120px}
+.cele img{display:block;width:100%;filter:drop-shadow(0 8px 10px #4a2a3a55);animation:giftin .6s cubic-bezier(.3,1.6,.5,1) .1s both}
+@keyframes giftin{from{scale:.3;rotate:-12deg;opacity:0}}
+.leaves{position:absolute;z-index:-1;left:10px;right:10px;top:-90px;bottom:12px;overflow:hidden;pointer-events:none;border-radius:0 0 20px 20px}
+.pt{position:absolute;top:-20px;width:10px;height:8px;border-radius:70% 0 70% 0;opacity:0;animation:pfall var(--t) linear var(--d) infinite}
+@keyframes pfall{0%{opacity:0;transform:translate(0,0) rotate(0)}10%{opacity:.95}50%{transform:translate(var(--x),210px) rotate(160deg)}90%{opacity:.9}100%{opacity:0;transform:translate(0,430px) rotate(330deg)}}
+.stars{display:flex;justify-content:center;align-items:flex-end;gap:4px;margin:6px 0 2px}
+.st{position:relative;display:block;width:48px;height:48px}
+.st:nth-child(2){width:60px;height:60px;margin-bottom:6px}
+.st svg{width:100%;height:100%;display:block}
+.st path{fill:#e2d6c2;stroke:#c9b596;stroke-width:1.5;stroke-linejoin:round}
+.st.on path{fill:#f7b520;stroke:#c97f0a}
+.st.on{animation:starpop .5s cubic-bezier(.3,1.8,.5,1) calc(1.2s + var(--i) * .32s) both}
+.st.on::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:3px solid #ffd76a;opacity:0;animation:ring .6s ease-out calc(1.27s + var(--i) * .32s)}
+@keyframes starpop{from{scale:0;rotate:-50deg;opacity:0}}
+@keyframes ring{0%{opacity:.9;scale:.5}100%{opacity:0;scale:1.5}}
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:4px 0}
+/* the 60-level grid scrolls inside the dialog, one block per chapter */
+.lvs{margin:8px -8px 14px;padding:0 8px;max-height:calc(100dvh - 210px);overflow-y:auto;overscroll-behavior:contain}
+.lvh{margin:10px 0 4px;display:flex;align-items:baseline;gap:8px;font:400 18px/1.2 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#c8372a;letter-spacing:.06em}
+.lvh small{font-size:13px;color:#9a7a64;letter-spacing:.04em}
+.lvh.off{opacity:.5}
+.lvs section:first-child .lvh{margin-top:2px}
+.lnks{display:flex;justify-content:center;gap:6px;margin-top:12px}
+.lnks .lnk{margin-top:0}
+.lnk{margin-top:12px;background:none;border:0;padding:6px 10px;color:var(--plum);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+.lnk svg{width:16px;height:16px}
+.lnk:active{background:#0000000d}
+.lv button{min-height:58px;border-radius:16px;border:2.5px solid #f2b3ad;border-bottom-width:4.5px;background:linear-gradient(#fffaf2,#ffeede);color:var(--ink);font:400 21px/1.1 "ZCOOL KuaiLe","PingFang SC",sans-serif;padding:4px 0}
+.lv button small{display:block;font-size:11px;color:#e39a12;letter-spacing:1px;min-height:13px}
+.lv button.cur{border-color:#e8604a;background:linear-gradient(#ffe9df,#ffd9cc)}
+.lv button:disabled{opacity:.45;background:#efe3cb}
+.lv button svg{width:16px;height:16px;display:block;margin:0 auto;color:#9b8664}
+.lv button:active:not(:disabled){translate:0 2px}
+/* hard level (S.hard / LEVELS[i].hard): a small red seal with 难, on the level plaque and in the level grid */
+.hseal,.lv .hm{position:absolute;display:grid;place-items:center;background:#c8372a;color:#fff3dc;font:400 12px/1 "ZCOOL KuaiLe","PingFang SC",sans-serif;border:1.5px solid #fff3dc;border-radius:5px;box-shadow:0 1px 3px #4a101066;rotate:-10deg;pointer-events:none}
+.hseal{right:6%;top:2%;width:19px;height:19px}
+.hseal[hidden]{display:none}
+.lv button{position:relative}
+.lv .hm{right:-5px;top:-6px;width:17px;height:17px;font-size:11px}
+.lv button:disabled .hm{opacity:.8}
+.adbox{background:#2a2140;color:#fff;border-radius:12px;padding:24px 14px;margin:10px 0 14px}
+.adbox small{color:#c8b8e0}
+.bar{height:8px;background:#ffffff22;border-radius:9px;margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width 3s linear}
+/* ---------- album ---------- */
+.card.album,.card.levels{width:min(100%,370px)}
+.alb{margin:4px -8px 12px;padding:0 8px;max-height:calc(100dvh - 220px);overflow-y:auto;overscroll-behavior:contain;text-align:left}
+.alb h3{margin:8px 0 6px;display:flex;align-items:baseline;gap:8px;font:400 18px/1.2 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#c8372a;letter-spacing:.06em}
+.alb h3 small{font-size:13px;color:#9a7a64}
+.abs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px 4px}
+.abs li{display:flex}
+.ab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0 5px;border-radius:12px;background:#fff7ec;border:1.5px solid #f2d3c4;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button.ab:active{transform:scale(.95)}
+.ab.on{border-color:#e0a34a;background:#fff1d6;box-shadow:0 0 0 2px #ffd88a}
+.abi{margin:-2px 0 8px;min-height:36px;padding:6px 10px;border-radius:12px;background:#fff7ec;border:1.5px dashed #ecc9b4;font:13px/1.35 "PingFang SC","Microsoft YaHei",sans-serif;color:#9a7a64;display:flex;flex-direction:column;justify-content:center}
+.abi b{font:400 16px/1.2 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#c8372a;letter-spacing:.04em}
+.abi span{color:#7a4a3a}
+.ab img{width:40px;height:40px;filter:drop-shadow(0 2px 2px #4a2a3a44)}
+.ab span{font:400 12px/1.1 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#7a4a3a;white-space:nowrap}
+.ab.no{background:#f3e8da;border-style:dashed}
+.ab.no img{filter:brightness(0) opacity(.22)}
+.ab.no span{color:#ae9a88}
+.ass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.as{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 4px 6px;border-radius:12px;border:2px solid #f2d3c4;background:#fff7ec;color:#7a4a3a;font:400 12px/1.15 "ZCOOL KuaiLe","PingFang SC",sans-serif}
+.as img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}
+.as span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.as.on{border-color:#e8604a;box-shadow:0 0 0 2px #ffd7c9}
+.as em{position:absolute;top:8px;left:50%;translate:-50% 0;padding:2px 7px;border-radius:99px;background:#e8604a;color:#fff;font-style:normal;font-size:11px;white-space:nowrap}
+.as.no img{filter:grayscale(1) brightness(.55) blur(1.5px)}
+.as.no>svg{position:absolute;top:34%;left:50%;translate:-50% -50%;width:22px;height:22px;color:#fff8ee}
+.as.no span{color:#ae9a88}
+.auto{display:flex;align-items:center;gap:8px;margin:10px auto 2px;padding:6px 12px;border:0;border-radius:99px;background:#f6e6d6;color:#7a4a3a;font:400 14px/1.2 "ZCOOL KuaiLe","PingFang SC",sans-serif}
+.auto i{width:30px;height:18px;border-radius:99px;background:#d8c4b2;position:relative;transition:background .2s}
+.auto i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .2s}
+.auto.on i{background:#e8604a}.auto.on i::after{translate:12px 0}
+/* "收进图鉴" banner under the header */
+.unl{position:fixed;left:50%;top:calc(84px + env(safe-area-inset-top));translate:-50% 0;z-index:13;display:flex;align-items:center;gap:10px;padding:8px 18px 8px 10px;border-radius:99px;background:#fff8ee;border:2px solid #f2b3ad;box-shadow:0 8px 20px #1b143055;pointer-events:none;animation:unl .5s cubic-bezier(.3,1.5,.5,1)}
+.unl img{width:42px;height:42px;object-fit:contain}
+.unl.sc img{width:30px;height:45px;object-fit:cover;border-radius:6px}
+.unl span{display:flex;flex-direction:column;gap:2px;font-family:"ZCOOL KuaiLe","PingFang SC",sans-serif}
+.unl small{font-size:12px;color:#9a7a64;letter-spacing:.04em}
+.unl b{font-weight:400;font-size:18px;color:#c8372a;letter-spacing:.06em;white-space:nowrap}
+.unl small{white-space:nowrap}
+.unl.out{opacity:0;translate:-50% -12px;transition:opacity .35s,translate .35s}
+@keyframes unl{from{opacity:0;translate:-50% -16px;scale:.85}}
+.card.inter{width:min(100%,370px)}
+.adbox.inter{padding:56px 14px}
+.toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));translate:-50% 0;background:var(--paper);color:var(--ink);border:2px solid #d9b878;padding:10px 16px;border-radius:14px;font-weight:500;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:12;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 6px 16px #0005}
+.toast.on{opacity:1}
+
+/* ---------- start screen: the same moving garden, a sign, and bells you can ring ---------- */
+.start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;padding:0 20px calc(18px + env(safe-area-inset-bottom));overflow:hidden;background:linear-gradient(#1b143055,#0000 30%,#0000 55%,#1b1430cc)}
+.start[hidden]{display:none}
+body.home .app{visibility:hidden}
+.start.out{animation:out .35s ease-in forwards}
+@keyframes out{to{opacity:0;scale:1.04}}
+.sign{margin-top:calc(80px + env(safe-area-inset-top));width:min(82vw,300px);aspect-ratio:520/256;background:url(../assets/img/ui/plaque.webp) 0 0/100% 100% no-repeat;filter:drop-shadow(0 14px 16px #0006);animation:sign 5s ease-in-out infinite alternate;transform-origin:50% -40px}
+@keyframes sign{from{rotate:-1deg}to{rotate:1deg}}
+.sign::before,.sign::after{content:"";position:absolute;top:-40px;width:4px;height:46px;border-radius:2px;background:var(--cord)}
+.sign::before{left:24%}.sign::after{right:24%}
+.sign h1{margin:0;--fs:32cqh;--ls:.08em;color:#c8372a;text-shadow:0 2px 0 #fff3e2,0 0 12px #fff8ec;white-space:nowrap}
+.tagline{margin:18px 0 0;padding:4px 10px 4px 16px;border-radius:10px;background:var(--note);border:1.5px solid #d9b878;box-shadow:0 3px 8px #1b143044;color:var(--ink);font-size:15px;letter-spacing:.2em}
+.scene{position:relative;flex:1;min-height:0;width:min(100%,320px);max-height:260px;margin-top:22px;display:flex;justify-content:space-around;align-items:flex-start;padding:0 14px}
+.scene{--cw:46px}.scene .rod{position:absolute;left:-10px;right:-10px;top:calc(var(--cw) * -.236)}
+.sb{position:relative;width:var(--cw);display:flex;flex-direction:column;align-items:center;padding:calc(var(--cw) * .36 + var(--odd, 0) * 18px) 0 calc(var(--cw) * .42);transform-origin:50% 0;animation:sway 3.2s ease-in-out infinite alternate;animation-delay:calc(var(--k) * -.7s);cursor:pointer;pointer-events:auto}
+.sb>i{position:absolute;left:50%;top:calc(var(--cw) * .3);bottom:calc(var(--cw) * .4);width:3px;translate:-50% 0;border-radius:2px;background:var(--cord)}
+.sb .knot{position:absolute;left:50%;top:calc(var(--cw) * -.12);height:calc(var(--cw) * .5);aspect-ratio:var(--knr);translate:-50% 0;background:var(--knot) 0 0/100% 100%}
+.sb::after{content:"";position:absolute;left:50%;bottom:0;height:calc(var(--cw) * .42);aspect-ratio:var(--tsr);translate:-50% 0;background:var(--tassel) 0 0/100% 100%}
+.sbl{position:relative;display:block;width:calc(var(--cw) * .96);padding-top:calc(var(--cw) * .2)}
+.sbl+.sbl{margin-top:calc(var(--cw) * .04)}
+.sbl .hk{position:absolute;left:50%;top:0;height:calc(var(--cw) * .26);aspect-ratio:var(--hkr);translate:-50% 0;background:var(--hook) 0 0/100% 100%}
+.sb img{position:relative;display:block;width:100%;aspect-ratio:1;filter:drop-shadow(0 3px 4px #2a183088)}
+.sb .bi{animation:none}
+.sbtns{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(100%,280px);margin-top:10px}
+.go{width:100%;aspect-ratio:600/147;border:0;padding:0;background:url(../assets/img/ui/btn-l1.webp) 0 0/100% 100% no-repeat;color:#fff;text-shadow:0 1px 2px #b83a2c;filter:drop-shadow(0 8px 12px #1b143066);animation:breathe2 2.4s ease-in-out infinite}
+.go .t{--fs:33cqh;--ls:.2em;gap:.2em}
+.go .t small{font-size:.56em;letter-spacing:.04em;text-indent:.04em;opacity:.92}
+.go.alt{aspect-ratio:600/102;background-image:url(../assets/img/ui/btn-l2.webp);color:#8a3a3a;text-shadow:none;animation:none}
+.go.alt .t{--fs:38cqh}
+.go:active{translate:0 3px;scale:.98}
+/* start screen: 选关 and 图鉴 side by side on the small cream buttons */
+.srow{display:flex;gap:10px;width:100%}
+.go2{flex:1;min-width:0;aspect-ratio:300/95;border:0;padding:0;background:url(../assets/img/ui/btn-s2.webp) 0 0/100% 100% no-repeat;color:#8a3a3a;filter:drop-shadow(0 6px 10px #1b143055)}
+.go2 .t{--fs:40cqh;--ls:.2em}
+.go2:active{translate:0 2px;scale:.98}
+@keyframes breathe2{50%{scale:1.03}}
+.snote{margin:14px 0 0;padding:3px 10px;border-radius:8px;background:var(--note);border:1px solid #d9b878;color:var(--ink);opacity:.92;font-size:12px;text-align:center}
+@media(max-height:680px){.sign{margin-top:calc(58px + env(safe-area-inset-top));width:min(72vw,260px)}.tagline{margin-top:12px}.scene{margin-top:14px}}
+
+/* short phones (16:9): tighter chrome so the cords get the room */
+@media(max-height:700px){header{padding-top:calc(8px + env(safe-area-inset-top))}.hbtn{width:40px;height:40px}
+  .orders{margin-top:6px;min-height:54px}.orders li.o img{width:30px;height:34px}.tip{font-size:12px;margin-top:6px;padding:3px 10px}
+  .tools{padding-top:8px;padding-bottom:calc(9px + env(safe-area-inset-bottom))}.tools button{min-height:50px;font-size:13px}.tools button svg{width:22px;height:22px}}
+
+/* Reduced motion ("calm"): nothing sways, swings, slides, bounces or falls, but feedback stays as short fades and glows.
+   Movement keyframes are switched off; transitions survive only for opacity, colour and glow. */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition-property:opacity,filter,box-shadow,background-color,color,border-color!important}
+  #petals{display:none}
+  .tools button.need{filter:drop-shadow(0 0 3px #fff6d0) drop-shadow(0 0 8px #ffc93a) drop-shadow(0 0 12px #ffb02a)}
+  .modal{animation:rfade .25s ease-out!important}
+  .card{animation:rfade .3s ease-out!important}
+  .orders li.in{animation:rfade .4s ease-out both!important}
+  .orders li.got{animation:rglow .6s ease-out!important}
+  .orders li.got::after{animation:rfade .3s ease-out both!important}
+  .orders li.out{animation:rfadeout .35s ease-in forwards!important}
+  .shelf.hint{animation:hint 1.4s ease-in-out infinite!important}
+  .shelf.serve::before{animation:cord 1.2s ease-out!important}
+  .shelf.gone .sent{animation:rfade .45s ease-out both!important}
+  .bell.lift img{transition:filter .15s!important}
+  .unl{animation:rfade .3s ease-out both!important}
+  .start.out{animation:rfadeout .34s ease-in forwards!important}
+  .cele img{animation:rfade .4s ease-out .1s both!important}
+  .st.on{animation:rfade .35s ease-out calc(.45s + var(--i) * .25s) both!important}
+  .card.win:not(.again) .coinl,.card.win:not(.again) .dbl{animation:rfade .35s ease-out 1.3s both!important}
+  .purse.up,.purse.down,.purse.up svg{animation:none!important}
+}
+@keyframes rfade{from{opacity:0}}
+@keyframes rfadeout{to{opacity:0}}
+@keyframes rglow{40%{filter:brightness(1.12) drop-shadow(0 0 8px #ffd27a)}}
+
+/* ---------- copper coins (铜钱): purse under the left header buttons, restart price, win dialog ---------- */
+.hl,.hr{align-self:start}
+.purse{position:absolute;left:0;bottom:-2px;display:flex;align-items:center;gap:4px;height:22px;padding:0 9px 0 3px;border-radius:999px;
+  background:linear-gradient(#fff8ea,#f7e6c8);border:1.5px solid #e2b77a;box-shadow:0 2px 4px #1b143044;
+  font:400 15px/1 "ZCOOL KuaiLe","Fredoka",sans-serif;color:#8a4a16;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.purse[hidden]{display:none}
+.purse svg{width:18px;height:18px;flex:none;filter:drop-shadow(0 1px 0 #8a4a1655)}
+.purse b{font-weight:400;min-width:1.4em}
+.purse.up{animation:purseup .6s cubic-bezier(.3,1.7,.5,1)}
+.purse.up svg{animation:coinspin .6s ease-out}
+.purse.down{animation:pursedown .35s ease-in-out}
+@keyframes purseup{40%{scale:1.16}}
+@keyframes pursedown{30%{translate:-3px 0}60%{translate:3px 0}}
+@keyframes coinspin{to{rotate:y 360deg}}
+.badge.coin{background:#fff6e4;color:#8a4a16;border:1.5px solid #d9a052;gap:1px;padding:0 6px 0 2px;display:flex;align-items:center;font:400 13px/1 "ZCOOL KuaiLe","Fredoka",sans-serif;box-shadow:0 1px 2px #1b143044}
+.badge.coin svg.coin{width:15px!important;height:15px!important}
+.coinl{margin:10px auto 4px;display:flex;align-items:center;justify-content:center;gap:12px;font:400 15px/1 "ZCOOL KuaiLe","PingFang SC",sans-serif;color:#9a7a64}
+.cg{position:relative;display:flex;align-items:center;gap:3px;padding:4px 12px 4px 5px;border-radius:999px;background:#fff1d6;border:1.5px solid #e9bb72;color:#b0561c;font-size:20px}
+.cg svg{width:26px;height:26px}
+.cg b{font-weight:400}
+.cg i{position:absolute;right:-12px;top:-12px;font:400 12px/1 "ZCOOL KuaiLe",sans-serif;font-style:normal;color:#fff;background:#d84a2a;padding:4px 5px;border-radius:999px;rotate:12deg;scale:0;box-shadow:0 1px 2px #6a1a1044}
+.coinl.x2 .cg i{scale:1;transition:scale .4s cubic-bezier(.3,1.8,.5,1)}
+.coinl small{font-size:14px}.coinl small b{font-weight:400;color:#8a4a16;font-size:16px}
+.card.win:not(.again) .coinl{animation:coinin .45s cubic-bezier(.3,1.6,.5,1) 2.2s both}
+@keyframes coinin{from{scale:.6;opacity:0}}
+.dbl{display:inline-flex;align-items:center;gap:6px;margin:4px auto 8px;padding:7px 16px 7px 12px;border:0;border-radius:999px;background:linear-gradient(#4a8ff0,#2a6fd6);color:#fff;
+  font:400 15px/1.1 "ZCOOL KuaiLe","PingFang SC",sans-serif;letter-spacing:.04em;box-shadow:0 3px 0 #1d4f9e,0 5px 8px #1b143044;cursor:pointer}
+.dbl svg{width:12px;height:12px}
+.dbl:active{translate:0 2px;box-shadow:0 1px 0 #1d4f9e}
+.card.win:not(.again) .dbl{animation:coinin .45s cubic-bezier(.3,1.6,.5,1) 2.45s both}
+.card.again,.card.again .cele img,.card.again .st.on,.card.again .st.on::after{animation:none!important}
+.cost{display:flex;align-items:center;justify-content:center;gap:4px}
+.cost svg{width:16px;height:16px;flex:none}
+.cost svg:not(.coin){width:11px;height:11px;color:#2a6fd6}
+.steps .nw{white-space:nowrap}

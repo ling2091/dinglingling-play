@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>叮铃铃</title>
+<meta name="claude:search" content="A casual sorting puzzle game set in a wind-chime shop at dusk. Players tap cords hanging from wooden rods to move painted bells until every cord holds four of one kind; each finished string is packed into a gift box that flies to one of three pre-order cards. A hundred and ten levels with covered bells, red threads, seals, undo, hints and an extra cord, over a garden pavilion background with swaying wisteria and maple, drifting clouds and falling petals. Similar to ball sort or water sort puzzles.">
+<link rel="preload" href="assets/fonts/kuaile-sub.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/img/chime/bg-base.webp" as="image">
+<link rel="icon" type="image/png" href="assets/img/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="assets/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="叮铃铃">
+<meta name="theme-color" content="#8f86c8">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="home">
+<!-- The moving background: a painted pavilion (assets/img/chime) split into layers.
+     The wisteria and maple sway, clouds drift, the lake glints, js/view.js blows petals across. -->
+<div class="sky" data-scene="0" aria-hidden="true">
+  <div class="sky-in">
+    <img class="base" src="assets/img/chime/bg-base.webp" alt="">
+    <img class="scn" id="sceneBg" alt="" decoding="async">
+    <i class="moon"></i><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i>
+    <i class="lake"></i>
+    <img class="wis" src="assets/img/chime/bg-wisteria.webp" alt="">
+    <img class="maple" src="assets/img/chime/bg-maple.webp" alt="">
+  </div>
+  <canvas id="petals"></canvas>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <radialGradient id="coinG" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".55" stop-color="#e2a13a"/><stop offset="1" stop-color="#a8621e"/></radialGradient>
+  <symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="url(#coinG)" stroke="#8a4a16" stroke-width="1.2"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="#b86a22" stroke-width=".9" opacity=".7"/><rect x="9" y="9" width="6" height="6" rx=".8" fill="#6a3410" stroke="#8a4a16" stroke-width=".6"/></symbol>
+</defs></svg>
+<div class="app">
+  <header>
+    <div class="hl"><button class="hbtn" id="bHome" aria-label="返回首页"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2.5 11h2.7v9h5.3v-6h3v6h5.3v-9h2.7z"/></svg></button>
+      <button class="hbtn" id="bAlbum" aria-label="图鉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/></svg></button></div>
+    <div class="purse" id="purse" role="status" aria-label="铜钱"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#coin"/></svg><b id="coins">0</b></div>
+    <div class="hud fr plq"><div class="t"><b id="lvl">第 1 关</b><span id="mv">0 步</span></div><i class="hseal" id="hseal" hidden aria-hidden="true">难</i></div>
+    <div class="hr">
+      <button class="hbtn" id="bLevels" aria-label="选关"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></button>
+      <button class="hbtn" id="bSound" aria-label="声音：开"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="wave" d="M16 8c2 2 2 6 0 8M18.5 5.5c3.5 3.5 3.5 9.5 0 13" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+    </div>
+  </header>
+  <ul class="orders" id="orders" aria-label="今日预定"></ul>
+  <p class="tip" id="tip"></p>
+  <main class="board" id="board" aria-label="挂绳"></main>
+  <nav class="tools" aria-label="道具">
+    <button id="tUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>撤销<span class="badge" id="nUndo"></span></button>
+    <button id="tHint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>提示<span class="badge" id="nHint"></span></button>
+    <button id="tShelf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 4h16"/><path d="M12 4v9"/><path d="M9.5 13h5l1 3.5h-7z"/><path d="M18 15v6M15 18h6"/></svg>加挂绳<span class="badge ad" id="nShelf"></span></button>
+    <button id="tRestart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>重来<span class="badge" id="nRestart" hidden></span></button>
+  </nav>
+</div>
+
+<!-- Start screen: pure UI, shown on load; js/view.js hides it on Play. -->
+<section class="start" id="start" aria-label="叮铃铃 开始">
+  <div class="sign fr plq"><h1 class="t">叮铃铃</h1></div>
+  <p class="tagline">风一吹，叮叮当当</p>
+  <div class="scene" id="scene" aria-hidden="true"></div>
+  <div class="sbtns">
+    <button class="go fr bl" id="sPlay"><span class="t"><b>开始</b><small id="sLv">第 1 关</small></span></button>
+    <div class="srow"><button class="go2 fr bs" id="sLevels"><span class="t"><b>选关</b></span></button><button class="go2 fr bs" id="sAlbum"><span class="t"><b>图鉴</b></span></button></div>
+  </div>
+  <p class="snote">试玩版：广告为占位演示，进度只保存在本机。</p>
+</section>
+
+<div class="modal" id="modal" hidden><div class="card" id="card" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="sr" id="sr" aria-live="polite"></div>
+<!-- Load order matters: levels and rules first, then the view, then the game that uses them. -->
+<script src="js/levels.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/view.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

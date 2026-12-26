@@ -1,0 +1,378 @@
+// Owner: development. Pure puzzle rules: no DOM. Shelves here are arrays of tea indexes, bottom first.
+window.Logic = (() => {
+  const CAP = 4;
+  const runLen = x => { if (!x.length) return 0; const t = x[x.length - 1]; let r = 1; while (r < x.length && x[x.length - 1 - r] === t) r++; return r; };
+  const full = x => x.length === CAP && x.every(c => c === x[0]);
+  const solved = sh => sh.every(x => !x.length || full(x));
+  // Linked bells (连环铃, red thread) in solver boards: a tied bell is color + TAG * tie number, so it matches nothing
+  // (it can't be lifted, can't join a run, and its cord can't be complete) until both ends are on top and the
+  // thread comes loose (step() turns both back into plain colors). A bell of its color can still go on top of it.
+  // Covered bells ('?', cfg.h) in solver boards: + COV. A covered bell matches nothing either, so runs stop at it and
+  // a cord with a covered bell is not complete; it is uncovered when it becomes the top of its cord (step()).
+  // Encoding: color + TAG * thread + COV * covered.
+  const TAG = 100, COV = 10000;
+  const COL = v => v % TAG;
+  const tieNo = v => Math.floor((v % COV) / TAG);
+
+  /* Level rules beyond plain cords. R is null (none) or {seal: [], only: [], link: []}, one seal/only entry per shelf:
+       seal[i] = N > 0: shelf i is sealed (封条挂绳) until N cords are served; nothing comes off or goes on it before.
+       only[i] = c >= 0: shelf i is a hook (专用挂钩) that takes only bells of color c (taking off is normal).
+       link = [[i, k, i2, k2], ...]: at the start, the bell at shelf i position k and the one at i2/k2 are tied by a
+       red thread (连环铃); in boards the tie is carried by the bells themselves (TAG above; cup.t in the game).
+     Shelves past the arrays (the extra shelf) have neither. All of it depends only on the board, so undo just works. */
+  const sealAt = (R, i) => (R && R.seal && R.seal[i] > 0 ? R.seal[i] : 0);
+  const onlyAt = (R, i) => (R && R.only && R.only[i] != null && R.only[i] >= 0 ? R.only[i] : -1);
+  const doneCount = sh => sh.reduce((t, x) => t + (full(x) ? 1 : 0), 0);
+  const sealedNow = (R, i, done) => sealAt(R, i) > done;
+  // Seeds the rules of a level from its config: s = seal count on one filled cord, k = hooks among the empty cords,
+  // l = red threads, each tying two buried bells (not on top) on two different filled cords (not the sealed one).
+  function rulesFor(cfg, seed) {
+    if (!cfg.s && !cfg.k && !cfg.l) return null;
+    const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e, R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [] };
+    if (cfg.s) R.seal[Math.floor(r() * cfg.n)] = cfg.s;
+    const colors = [...Array(cfg.n).keys()];
+    for (let k = 0; k < Math.min(cfg.k || 0, cfg.e); k++) R.only[cfg.n + k] = colors.splice(Math.floor(r() * colors.length), 1)[0];
+    const pairs = new Set(), used = new Set();
+    for (let tries = 0; R.link.length < (cfg.l || 0) && tries < 200; tries++) {
+      const i = Math.floor(r() * cfg.n), i2 = Math.floor(r() * cfg.n), k = Math.floor(r() * (CAP - 1)), k2 = Math.floor(r() * (CAP - 1));
+      if (i === i2 || R.seal[i] || R.seal[i2] || used.has(i * 8 + k) || used.has(i2 * 8 + k2) || pairs.has(Math.min(i, i2) * 64 + Math.max(i, i2))) continue;
+      used.add(i * 8 + k); used.add(i2 * 8 + k2); pairs.add(Math.min(i, i2) * 64 + Math.max(i, i2));
+      R.link.push([i, k, i2, k2]);
+    }
+    return R;
+  }
+  // A color board with R's red threads put on (tied bells tagged) and, if h, every bell but the top one covered.
+  // The board itself is not changed.
+  function withLinks(sh, R, h = 0) {
+    const out = sh.map(x => x.slice());
+    if (R && R.link) R.link.forEach(([i, k, i2, k2], q) => { out[i][k] = COL(out[i][k]) + TAG * (q + 1); out[i2][k2] = COL(out[i2][k2]) + TAG * (q + 1); });
+    if (h) out.forEach(x => x.forEach((v, k) => { if (k < x.length - 1) x[k] = v + COV; }));
+    return out;
+  }
+  // Applies move m ({i, j, k}) to a copy of board s; a thread whose two bells are now both on top comes loose.
+  function step(s, m) {
+    const n = s.map(x => x.slice());
+    n[m.j].push(...n[m.i].splice(n[m.i].length - m.k, m.k));
+    n.forEach(x => { if (x.length && x[x.length - 1] >= COV) x[x.length - 1] -= COV; });   // new tops are uncovered
+    const tops = n.map(x => (x.length ? x[x.length - 1] : -1)), tied = tops.filter(v => v >= TAG);
+    tied.forEach(v => {
+      if (tied.filter(w => tieNo(w) === tieNo(v)).length < 2) return;
+      n.forEach(x => { if (x.length && x[x.length - 1] === v) x[x.length - 1] = COL(v); });
+    });
+    return n;
+  }
+
+  function movesOf(sh, R = null) {
+    const out = [], done = R ? doneCount(sh) : 0;
+    sh.forEach((a, i) => {
+      if (!a.length || full(a) || sealedNow(R, i, done) || a[a.length - 1] >= TAG) return;   // tied bell: stays
+      const top = a[a.length - 1], run = runLen(a), emptyDone = new Set();
+      sh.forEach((b, j) => {
+        if (i === j || b.length >= CAP || sealedNow(R, j, done)) return;
+        const t = onlyAt(R, j); if (t >= 0 && t !== top) return;
+        if (!b.length) {
+          if ((run === a.length && t === onlyAt(R, i)) || emptyDone.has(t)) return;   // empty cords alike: try one
+          emptyDone.add(t); out.push({ i, j, k: run, p: t >= 0 ? 1 : 0 }); return;
+        }
+        if (COL(b[b.length - 1]) !== top) return;
+        const k = Math.min(run, CAP - b.length); out.push({ i, j, k, p: k === run && b[b.length - 1] === top ? 2 : 1 });
+      });
+    });
+    return out.sort((a, b) => b.p - a.p);
+  }
+
+  // Depth-first search; returns a list of [from, to] moves, or null.
+  // R = level rules (see rulesFor), or null. Red threads and covered bells must already be on the board
+  // (withLinks, solverBoard).
+  // ms: optional time limit in milliseconds (then it gives up like at `limit`). Iterative, so a long line of
+  // moves can't overflow the call stack on a phone.
+  function search(start, R, limit, ms, countSeen) {
+    const key = stateKey(R), seen = new Set(), until = ms === Infinity ? Infinity : Date.now() + ms;
+    const s0 = start.map(x => x.slice()), stack = [], path = [];
+    let nodes = 0, gaveUp = false;
+    const enter = st => {
+      if (solved(st)) return 1;
+      if (!countSeen && ++nodes > limit) { gaveUp = true; return 0; }
+      const k = key(st); if (seen.has(k)) return 0;
+      if (countSeen && seen.size >= limit) { gaveUp = true; return 0; }
+      if ((seen.size & 127) === 0 && Date.now() > until) { gaveUp = true; return 0; }
+      seen.add(k); stack.push({ st, ms: movesOf(st, R), q: 0 }); return 0;
+    };
+    if (enter(s0)) return { win: true, path };
+    while (stack.length && !gaveUp) {
+      const top = stack[stack.length - 1];
+      if (top.q >= top.ms.length) { stack.pop(); path.pop(); continue; }
+      const m = top.ms[top.q++], n = step(top.st, m);
+      path.push([m.i, m.j]);
+      if (enter(n)) return { win: true, path };
+      if (stack[stack.length - 1] === top) path.pop();
+    }
+    return { win: false, gaveUp, path: null };
+  }
+  function solve(start, limit = 250000, R = null, ms = Infinity) {
+    const r = search(start, R, limit, ms, false);
+    return r.win ? r.path : null;
+  }
+
+  // Hint: the move a player would see as good, not just the first move of some solution. Moves are ranked only by
+  // what the player can see (tops, "?" bells as unknown): finish a cord; stack a whole run on its own kind (longer
+  // runs first); uncover a "?" bell or a tied bell; part of a run on its own kind; and last, a move to an empty cord.
+  // The best-ranked move after which the level can still be won (canWin, which may look under "?" bells: it is only
+  // a safety check) is the hint. If none is proven within the budget, the first move of a solver path.
+  // Returns [from, to] or null (no winning line).
+  // Groups out of place as the player sees them (a "?" bell is a group of its own): lower is closer to done.
+  function seenGroups(sh) {
+    let g = 0; const bottoms = new Map();
+    for (const x of sh) {
+      if (!x.length) continue;
+      const c0 = x[0] >= COV ? -1 : COL(x[0]); if (c0 >= 0) bottoms.set(c0, (bottoms.get(c0) || 0) + 1); else g++;
+      for (let k = 1; k < x.length; k++) if (x[k] >= COV || COL(x[k]) !== COL(x[k - 1])) g++;
+    }
+    for (const m of bottoms.values()) g += m - 1;
+    return g;
+  }
+  function hintRank(sh, m) {
+    const from = sh[m.i], to = sh[m.j], rest = from.length - m.k, top = from[from.length - 1];
+    if (to.length && to.length + m.k === CAP && to.every(v => v === top)) return 1000;   // finishes a cord
+    let v = to.length ? (m.p === 2 ? 500 + 10 * m.k : 30) : 50;     // whole run on its own kind; part of a run; empty cord
+    if (rest && from[rest - 1] >= TAG) v += 100;                       // uncovers a "?" bell or reaches a tied bell
+    if (!rest) v += 20;                                                 // frees a cord
+    return v + 5 * (seenGroups(sh) - seenGroups(step(sh, m)));
+  }
+  // seen: state keys (stateKey(R)) of positions already played; a hint never leads back to one of them.
+  // ms: time budget. If no candidate is proven winnable in time, the best-ranked one not proven dead is used.
+  function hintMove(start, R = null, seen = null, tries = 10, limit = 5000, ms = Infinity) {
+    const key = stateKey(R), until = ms === Infinity ? Infinity : Date.now() + ms;
+    const ranked = movesOf(start, R).filter(m => !seen || !seen.has(key(step(start, m))))
+      .map(m => ({ m, v: hintRank(start, m) })).sort((x, y) => y.v - x.v);
+    let maybe = null;
+    for (const { m } of ranked.slice(0, tries)) {
+      const left = until - Date.now(); if (left <= 0) break;
+      const r = canWin(step(start, m), R, limit, left);
+      if (r === true) return [m.i, m.j];
+      if (r === null && !maybe) maybe = [m.i, m.j];
+    }
+    if (maybe) return maybe;
+    const p = solve(start, undefined, R, Math.max(0, until - Date.now()));
+    return p && p.length ? p[0] : null;
+  }
+
+
+  // Can this board still be won? true = yes, false = no (every reachable position was tried), null = unknown (gave up
+  // after `limit` positions). Positions are counted once, so a dead end is usually proven in a few hundred.
+  function canWin(start, R = null, limit = 20000, ms = Infinity) {
+    const r = search(start, R, limit, ms, true);
+    return r.win ? true : r.gaveUp ? null : false;
+  }
+
+  // Key of a board for "seen before" checks. Plain cords are interchangeable; sealed and hook cords are not.
+  function stateKey(R) {
+    const tag = i => (sealAt(R, i) ? 'S' + i : '') + (onlyAt(R, i) >= 0 ? 'T' + onlyAt(R, i) : '') + ':';
+    return R ? s => s.map((x, i) => tag(i) + x.join(',')).sort().join('|') : s => s.map(x => x.join(',')).sort().join('|');
+  }
+
+  function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  // Shuffled board of n teas (CAP cups each, n full shelves) plus e empty shelves.
+  function gen(n, e, seed) {
+    const r = rng(seed), pool = [];
+    for (let c = 0; c < n; c++) for (let k = 0; k < CAP; k++) pool.push(c);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const sh = []; for (let s = 0; s < n; s++) sh.push(pool.slice(s * CAP, s * CAP + CAP));
+    for (let k = 0; k < e; k++) sh.push([]);
+    return sh;
+  }
+  // A board is playable if no shelf starts with a run of 3+ and the solver finds a path of at least minLen moves.
+  // h: the level covers every bell but the top one (cfg.h).
+  function valid(sh, minLen, R = null, h = 0) {
+    if (sh.some(x => x.length && runLen(x) >= 3)) return null;
+    const p = solve(withLinks(sh, R, h), 60000, R);
+    return p && p.length >= minLen ? p : null;
+  }
+  // Color layout of level L: the config's seed, or (if missing or unplayable) the first playable fallback seed.
+  // tools/ (difficulty.js, tune.js) use these same functions, so the tools and the game build identical puzzles.
+  // board() also gives the level's rules (null if none); layout() is just the colors.
+  function board(cfg, L) {
+    for (let a = 0; a < 800; a++) {
+      const seed = a === 0 && cfg.seed ? cfg.seed : L * 7919 + a * 131, sh = gen(cfg.n, cfg.e, seed), R = rulesFor(cfg, seed);
+      if (valid(sh, cfg.n * 2, R, cfg.h)) return { sh, R };
+    }
+    return null;
+  }
+  const layout = (cfg, L) => { const b = board(cfg, L); return b ? b.sh : null; };
+  // Builds level L from its config. Returns shelves of cup objects: {c: bell kind, id: unique per level, h: 1 if covered}.
+  // pal (from palette()) maps the layout's color index to a bell kind; without it, kind = color index.
+  // level() also returns the rules with hook colors turned into bell kinds: {sh, rules} (rules null if none).
+  // A bell tied by a red thread gets t = thread number (1, 2, ...); both ends of a thread share it.
+  function level(cfg, L, pal) {
+    const b = board(cfg, L); if (!b) return null;
+    let id = 0;
+    const sh = b.sh.map(x => x.map((c, k) => ({ c: pal ? pal[c] : c, id: id++, h: cfg.h && k < x.length - 1 ? 1 : 0 })));
+    if (b.R) b.R.link.forEach(([i, k, i2, k2], q) => { sh[i][k].t = q + 1; sh[i2][k2].t = q + 1; });
+    const rules = b.R && { seal: b.R.seal.slice(), only: b.R.only.map(c => (c >= 0 && pal ? pal[c] : c)), link: b.R.link.map(x => x.slice()) };
+    return { sh, rules };
+  }
+  const makeLevel = (cfg, L, pal) => { const l = level(cfg, L, pal); return l ? l.sh : null; };
+
+  /* ---------- Chapters, bell kinds and the collection ----------
+     chapters = window.CHAPTERS (js/levels.js): [{bells: [kind, ...]}, ...], 10 levels each.
+     kinds = how many bell kinds the view can draw (View.TEAS.length); kinds the view lacks are left out. */
+  const PER_CHAPTER = 10;
+  const chapterOf = L => Math.max(0, Math.floor((L - 1) / PER_CHAPTER));
+  const shuffle = (a, r) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Every bell kind that has appeared by chapter ch (0-based).
+  function bellPool(chapters, ch, kinds = Infinity) {
+    const out = [];
+    for (let k = 0; k <= ch && k < chapters.length; k++) out.push(...chapters[k].bells);
+    return out.filter(b => b < kinds);
+  }
+  // palette[color index] = bell kind for level L with n kinds. Chapter 1 keeps kind = color index (levels 1-10
+  // look exactly as before). Later levels always include their chapter's new bells; the rest is a fixed pick
+  // from earlier chapters, so a level shows the same bells every time it is played. Themed chapters (7-11, ten
+  // new bells each) show only their own bells.
+  function palette(L, n, chapters, kinds = Infinity) {
+    const id = [...Array(n).keys()];
+    if (!chapters || !chapters.length) return id;
+    const ch = Math.min(chapterOf(L), chapters.length - 1);
+    const pool = bellPool(chapters, ch, kinds);
+    if (ch === 0 || pool.length < n) return id;
+    const own = chapters[ch].bells.filter(b => b < kinds);
+    const r = rng(L * 7717 + 13);
+    // A themed chapter brings at least as many new bells as a level shows: levels take turns over them only.
+    // Level i of the chapter takes n of them from position 3i (mod m), so across the chapter's 10 levels each
+    // bell is on several levels and all of them get collected.
+    if (own.length >= n) {
+      const m = own.length, ring = shuffle(own.slice(), rng(ch * 104729 + 7)), i = (L - 1) % PER_CHAPTER;
+      return shuffle([...Array(n).keys()].map(k => ring[(3 * i + k) % m]), r);
+    }
+    const fresh = own;
+    const rest = shuffle(pool.filter(b => !fresh.includes(b)), r);
+    return shuffle(fresh.concat(rest.slice(0, n - fresh.length)), r);
+  }
+
+  /* Copper coins (铜钱): earned by winning, spent on restarting a level. */
+  const COINS = { win: { 3: 30, 2: 20, 1: 10 }, replay: 5, start: 30, restart: 10 };
+  // Coins for a win: by stars the first time a level is won, a small amount for winning it again.
+  const winCoins = (stars, firstWin) => (firstWin ? COINS.win[stars] || 0 : COINS.replay);
+  // Takes n coins if the player has them. Returns true if paid.
+  function spend(prog, n) { if (!(prog.coins >= n)) return false; prog.coins -= n; return true; }
+
+  // Player progress, saved as-is under 'teashop.v1':
+  //   {unlocked, stars: {L: 1-3}, last, mute, got: {bells: [kind], scenes: [chapter]}, scene: 'auto' | chapter,
+  //    first: day, coins, taught: ['seal' | 'hook' | 'link']}
+  // Older saves have no got / scene / first: rebuild them so the album matches what the player has done.
+  function fixProgress(p, levels, chapters, kinds = Infinity, today = 0) {
+    const o = Object.assign({ unlocked: 1, stars: {}, last: 1, mute: false }, p && typeof p === 'object' && !Array.isArray(p) ? p : {});
+    if (!o.stars || typeof o.stars !== 'object') o.stars = {};
+    o.unlocked = Math.max(1, Math.min(levels.length, +o.unlocked || 1));
+    o.last = Math.max(1, Math.min(o.unlocked, +o.last || 1));
+    const ok = a => Array.isArray(a) && a.every(Number.isInteger);
+    if (!o.got || !ok(o.got.bells) || !ok(o.got.scenes)) {
+      const bells = new Set(), scenes = new Set([0]);
+      Object.keys(o.stars).forEach(k => {
+        const L = +k; if (!(L >= 1 && L <= levels.length) || !(o.stars[k] > 0)) return;
+        palette(L, levels[L - 1].n, chapters, kinds).forEach(b => bells.add(b));     // a won level served every kind on it
+      });
+      for (let c = 0; c <= chapterOf(o.unlocked); c++) scenes.add(c);
+      o.got = { bells: [...bells].sort((a, b) => a - b), scenes: [...scenes].sort((a, b) => a - b) };
+    }
+    if (o.scene !== 'auto' && !o.got.scenes.includes(o.scene)) o.scene = 'auto';
+    if (!Number.isInteger(o.first)) o.first = today;
+    // which rule explanations (View.teach: 'seal', 'hook') the player has seen
+    if (!Array.isArray(o.taught) || !o.taught.every(t => typeof t === 'string')) o.taught = [];
+    // Saves from before coins: the starting purse plus what their won levels would have paid.
+    if (!(Number.isInteger(o.coins) && o.coins >= 0)) o.coins = COINS.start + Object.values(o.stars).reduce((t, v) => t + winCoins(v, true), 0);
+    return o;
+  }
+  // Adds item id to the album list ('bells' | 'scenes'). Returns true if it is new.
+  function collect(prog, list, id) {
+    const a = prog.got[list]; if (a.includes(id)) return false;
+    a.push(id); a.sort((x, y) => x - y); return true;
+  }
+  // Background for level L: the player's chosen scene, or the level's own chapter.
+  const sceneFor = (prog, L) => (prog.scene === 'auto' || prog.scene == null ? chapterOf(L) : prog.scene);
+
+  /* ---------- Rules on game state ----------
+     S is the state game.js keeps (see CONTRACT.md): S.sh = shelves of cups {c, id, h}, S.moves,
+     S.hist = undo snapshots (JSON strings), S.extra = extra shelf added. Still no DOM here. */
+  const HIST_MAX = 80;
+  // A cord is served when it holds CAP bells of one kind, none still covered ('?') and none tied by a red thread.
+  const served = x => x.length === CAP && x.every(o => o.c === x[0].c && !o.t && !o.h);
+  const colorsOf = sh => sh.map(x => x.map(o => o.c));
+  // The board for Logic.solve (hints): colors, with tied bells tagged.
+  const solverBoard = sh => sh.map(x => x.map(o => o.c + TAG * (o.t || 0) + COV * (o.h ? 1 : 0)));
+  // Cups that lift together from shelf x: the top cup and the same tea right below it, stopping at the
+  // first covered cup (the player can't see it, so it never moves or lights up with the run) and at a tied bell.
+  // A tied bell on top can't be lifted: 0. The view uses this for the lifted highlight.
+  function liftLen(x) {
+    if (!x || !x.length || x[x.length - 1].t) return 0;
+    const top = x[x.length - 1].c; let r = 1;
+    while (r < x.length && !x[x.length - 1 - r].h && !x[x.length - 1 - r].t && x[x.length - 1 - r].c === top) r++;
+    return r;
+  }
+  // Red threads whose two bells are both on top come loose (t cleared). Returns the thread numbers loosened.
+  function loosen(sh) {
+    const tops = sh.map(x => x[x.length - 1]).filter(o => o && o.t), out = [];
+    tops.forEach(o => { if (o.t && tops.filter(p => p.t === o.t).length === 2) out.push(o.t); });
+    const ts = [...new Set(out)];
+    tops.forEach(o => { if (ts.includes(o.t)) o.t = 0; });
+    return ts;
+  }
+  // Served cords so far, and how many more must be served before sealed shelf i opens (0 = open or no seal).
+  const servedCount = sh => sh.reduce((t, x) => t + (served(x) ? 1 : 0), 0);
+  const sealLeft = (sh, R, i) => Math.max(0, sealAt(R, i) - servedCount(sh));
+  // Why shelf j can't take the bells from shelf i, or '' if it can: 'seal', 'hook', 'link' (its bell is tied),
+  // or 'no' (any other reason).
+  function blocked(sh, i, j, R) {
+    if (sealLeft(sh, R, i) || sealLeft(sh, R, j)) return 'seal';
+    if (sh[i] && sh[i].length && sh[i][sh[i].length - 1].t) return 'link';
+    const a = sh[i], t = onlyAt(R, j);
+    if (t >= 0 && a && a.length && a[a.length - 1].c !== t) return 'hook';
+    return legal(sh, i, j, R) ? '' : 'no';
+  }
+  // How many cups move from shelf i to shelf j (0 = not allowed). Served shelves are locked both ways;
+  // R (S.rules) adds sealed shelves and hooks.
+  function legal(sh, i, j, R = null) {
+    const a = sh[i], b = sh[j];
+    if (i === j || !a || !b || !a.length || served(a) || b.length >= CAP || a[a.length - 1].t) return 0;
+    if (b.length && b[b.length - 1].c !== a[a.length - 1].c) return 0;
+    if (R) {
+      if (sealLeft(sh, R, i) || sealLeft(sh, R, j)) return 0;
+      const t = onlyAt(R, j); if (t >= 0 && a[a.length - 1].c !== t) return 0;
+    }
+    return Math.min(liftLen(a), CAP - b.length);
+  }
+  const hasMoves = (sh, R = null) => sh.some((_, i) => sh.some((_, j) => legal(sh, i, j, R)));
+  const won = sh => sh.every(x => !x.length || served(x));
+  // Moves the top run from i to j. Moved cups and every shelf's new top cup are uncovered, and red threads with
+  // both bells on top come loose (S.loose = their numbers, [] if none). Returns the number of cups moved
+  // (0 if the move isn't legal; S is then unchanged).
+  function move(S, i, j) {
+    const k = legal(S.sh, i, j, S.rules); if (!k) return 0;
+    S.hist.push(JSON.stringify({ sh: S.sh, moves: S.moves }));
+    if (S.hist.length > HIST_MAX) S.hist.shift();
+    const moved = S.sh[i].splice(S.sh[i].length - k, k);
+    moved.forEach(o => o.h = 0); S.sh[j].push(...moved);
+    S.sh.forEach(x => { if (x.length) x[x.length - 1].h = 0; });
+    S.loose = loosen(S.sh);
+    S.moves++;
+    return k;
+  }
+  // Steps back one move. Returns false if there is nothing to undo.
+  function undo(S) {
+    if (!S.hist.length) return false;
+    const h = JSON.parse(S.hist.pop()); S.sh = h.sh; S.moves = h.moves; S.loose = [];
+    return true;
+  }
+  // Adds one empty shelf (once per level). Undo snapshots get it too, so undo never removes it.
+  function addShelf(S) {
+    if (S.extra) return false;
+    S.sh.push([]); S.extra = true;
+    S.hist = S.hist.map(s => { const o = JSON.parse(s); o.sh.push([]); return JSON.stringify(o); });
+    return true;
+  }
+
+  return { CAP, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
+    PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend,
+    served, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
+})();
