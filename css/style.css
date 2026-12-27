@@ -588,3 +588,45 @@ body.home .app{visibility:hidden}
 .tbox .tb:nth-child(1){top:calc(var(--cw) * (1.76 - .1))}.tbox .tb:nth-child(2){top:calc(var(--cw) * (3.07 - .1))}
 .tbox .tb img{width:100%;height:100%}
 .card.teachc .teach:has(.tbox){--cw:40px}
+
+/* ---------- 风铃锁 (lock): a brass lock at the foot of the cord, its window shows the bell kind that opens it ---------- */
+.shelf .lk{display:none}
+.shelf.locked::after{display:none}
+.shelf.locked .lk,.shelf .lk.drop{display:block;position:absolute;left:50%;top:calc(100% - var(--cw) * .63);width:calc(var(--cw) * 1.12);aspect-ratio:240/176;translate:-50% 0;pointer-events:none;
+  transform-origin:50% 0;animation:tas 3.2s ease-in-out infinite alternate;filter:drop-shadow(0 2px 2px #1b143066)}
+.shelf.locked .lk::before,.shelf .lk.drop::before{content:"";position:absolute;left:50%;bottom:96%;width:max(1.5px,calc(var(--cw) * .05));height:calc(var(--cw) * .14);translate:-50% 0;background:#b58a2a}
+.lk .lkp{position:absolute;inset:0;width:100%;height:100%}
+/* the bell sits in a round window bigger than the lock's own, with a brass rim, so the kind is easy to read */
+.lk .lkm{position:absolute;z-index:1;left:50%;top:63%;width:64%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#fffdf6,#f6ead2 72%);border:max(1.5px,calc(var(--cw) * .045)) solid #c9952e;box-shadow:0 0 0 max(1px,calc(var(--cw) * .02)) #fff3 inset,0 1px 2px #5a3a1066}
+.lk .lkm img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
+.shelf.locked .hk{filter:sepia(.5) saturate(.8) brightness(.92) drop-shadow(0 1px 1.5px #1b143088)}
+.shelf .lk.drop{animation:none}
+.shelf.gone .lk{display:none}
+.tlock{position:relative;width:calc(var(--cw) * 1.6);height:calc(var(--cw) * 3.3);background:linear-gradient(90deg,#0000 calc(50% - 1.5px),#b0573c calc(50% - 1.5px) calc(50% + 1.5px),#0000 0) 0 0/100% 62% no-repeat}
+.tlock .tb{position:absolute;left:50%;width:calc(var(--cw) * 1.05);height:calc(var(--cw) * 1.05);translate:-50% 0}
+.tlock .tb img{width:100%;height:100%}
+.tlock .tb:nth-child(1){top:4%}.tlock .tb:nth-child(2){top:32%}
+.tlock .lk{position:absolute;left:50%;bottom:0;width:calc(var(--cw) * 1.5);aspect-ratio:240/176;translate:-50% 0;filter:drop-shadow(0 2px 3px #1b143055)}
+.card.teachc .teach:has(.tlock){--cw:44px}
+
+/* ---------- 金铃 (gold bell): a wildcard bell with a small 百搭 tag ---------- */
+.bell .bd,.tgold .bd{position:absolute;z-index:2;right:-6%;bottom:4%;padding:.08em .32em .02em;border-radius:.7em;background:linear-gradient(#e8553e,#c6362a);color:#fff8e8;
+  font:400 calc(var(--cw) * .22)/1.1 'ZCOOL KuaiLe',system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap;box-shadow:0 0 0 max(1px,calc(var(--cw) * .025)) #ffe2a0,0 1px 2px #5a1a1066;pointer-events:none}
+.bell.gold .bi{filter:drop-shadow(0 0 calc(var(--cw) * .12) #ffe08a88)}
+.bell.vanish{pointer-events:none}
+/* preview while bells are held: the cord the gold bell would finish glows, the bell it would take wears a pulsing 收 */
+.shelf.gtake{animation:hint 1s ease-in-out infinite}
+.bell.take::after,.bell.taken::after{content:"收";position:absolute;z-index:3;right:-12%;top:-6%;width:calc(var(--cw) * .44);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 40% 35%,#f0644a,#c62f24);color:#fff;font:400 calc(var(--cw) * .27)/1 'ZCOOL KuaiLe',system-ui,sans-serif;
+  box-shadow:0 0 0 max(1px,calc(var(--cw) * .03)) #fff6d8,0 1px 3px #5a1a1088;animation:takep .9s ease-in-out infinite}
+@keyframes takep{50%{scale:1.18}}
+.bell.taken{z-index:21}
+.bell.taken::before{opacity:1}
+.bell.taken img{filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 2px #ffd24a) drop-shadow(0 0 calc(var(--cw) * .2) #fff0b8)}
+.tgold{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 0;background:linear-gradient(90deg,#0000 calc(50% - 1.5px),#b0573c calc(50% - 1.5px) calc(50% + 1.5px),#0000 0)}
+.tgold .tb{position:relative;width:calc(var(--cw) * 1);height:calc(var(--cw) * 1);margin-top:calc(var(--cw) * -.1)}
+.tgold .tb img{width:100%;height:100%}
+.tgold .tb.g img{filter:drop-shadow(0 0 6px #ffe08a)}
+.card.teachc .teach:has(.tgold){--cw:44px}
+@media (prefers-reduced-motion:reduce){.bell.take::after,.bell.taken::after,.shelf.gtake{animation:none}}

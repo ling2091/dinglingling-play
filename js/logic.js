@@ -2,8 +2,24 @@
 window.Logic = (() => {
   const CAP = 4;
   const runLen = x => { if (!x.length) return 0; const t = x[x.length - 1]; let r = 1; while (r < x.length && x[x.length - 1 - r] === t) r++; return r; };
-  const full = x => x.length === CAP && x.every(c => c === x[0]);
-  const solved = sh => sh.every(x => !x.length || full(x));
+  // The gold bell (金铃, cfg.gold): one extra bell, GOLD in boards and cup.c in the game (bell kinds stay below it).
+  // It moves alone; it goes on top of any bell and any bell goes on top of it (not into the small box, not onto a
+  // hook). A cord of 3 bells of one kind + the gold bell is finished, and the 4th bell of that kind is taken away
+  // with it, wherever it hangs (takeExtra). It is optional: a level is won with it left alone on a cord.
+  const GOLD = 99;
+  // Kind of a finished cord: CAP bells, all one kind apart from at most one gold bell, none covered or tied. -1 if not.
+  const fullKind = x => {
+    if (x.length !== CAP) return -1;
+    let k = -1, g = 0;
+    for (const v of x) {
+      if (v === GOLD) { if (g++) return -1; continue; }
+      if (v >= TAG) return -1;
+      if (k < 0) k = v; else if (v !== k) return -1;
+    }
+    return k;
+  };
+  const full = x => fullKind(x) >= 0;
+  const solved = sh => sh.every(x => !x.length || full(x) || (x.length === 1 && x[0] === GOLD));
   // Linked bells (连环铃, red thread) in solver boards: a tied bell is color + TAG * tie number, so it matches nothing
   // (it can't be lifted, can't join a run, and its cord can't be complete) until both ends are on top and the
   // thread comes loose (step() turns both back into plain colors). A bell of its color can still go on top of it.
@@ -14,7 +30,8 @@ window.Logic = (() => {
   const COL = v => v % TAG;
   const tieNo = v => Math.floor((v % COV) / TAG);
 
-  /* Level rules beyond plain cords. R is null (none) or {seal: [], only: [], link: [], box}, one seal/only entry per shelf:
+  /* Level rules beyond plain cords. R is null (none) or {seal: [], only: [], link: [], box, lock: [], gold}, one
+     seal/only/lock entry per shelf:
        seal[i] = N > 0: shelf i is sealed (封条挂绳) until N cords are served; nothing comes off or goes on it before.
        only[i] = c >= 0: shelf i is a hook (专用挂钩) that takes only bells of color c (taking off is normal).
        link = [[i, k, i2, k2], ...]: at the start, the bell at shelf i position k and the one at i2/k2 are tied by a
@@ -22,6 +39,9 @@ window.Logic = (() => {
        box = index of the small box (小盒子), or -1: a shelf right after the empty cords that holds at most BOX bells,
        all of one kind (like any cord: a bell goes only on its own kind or into an empty box). It is never a finished
        cord, so a level is won only with the box empty. Bells come out of it like off any cord.
+       lock[i] = c >= 0: shelf i is locked (风铃锁) until a cord of color c is finished; nothing comes off or goes on
+       it before (like a seal, but waiting for one kind).
+       gold = index of the shelf the gold bell (金铃) starts on alone (the last empty cord), or -1 (see GOLD).
      Shelves past the arrays (the extra shelf) have neither. All of it depends only on the board, so undo just works. */
   const BOX = 2;
   const isBox = (R, i) => !!R && R.box === i;
@@ -30,13 +50,20 @@ window.Logic = (() => {
   const onlyAt = (R, i) => (R && R.only && R.only[i] != null && R.only[i] >= 0 ? R.only[i] : -1);
   const doneCount = sh => sh.reduce((t, x) => t + (full(x) ? 1 : 0), 0);
   const sealedNow = (R, i, done) => sealAt(R, i) > done;
+  const lockKind = (R, i) => (R && R.lock && R.lock[i] != null && R.lock[i] >= 0 ? R.lock[i] : -1);
+  const doneKinds = sh => { const out = new Set(); sh.forEach(x => { const k = fullKind(x); if (k >= 0) out.add(k); }); return out; };
+  const lockedNow = (R, i, kinds) => { const c = lockKind(R, i); return c >= 0 && !kinds.has(c); };
   // Seeds the rules of a level from its config: s = seal count on one filled cord, or a list of counts, one per sealed
   // cord (s: [1, 3] = two sealed cords, opening after 1 and 3 served cords); k = hooks among the empty cords;
   // l = red threads, each tying two buried bells (not on top) on two different filled cords (not a sealed one);
-  // box = 1: a small box after the empty cords (its shelf is added by board() / withLinks()).
+  // box = 1: a small box after the empty cords (its shelf is added by board() / withLinks());
+  // lock = how many filled cords are locked (each waits for a different color; a board whose lock can't open is
+  // rejected by valid()); gold = 1: the gold bell, alone on the last empty cord (added by board() / withLinks()).
+  // Locks are drawn last, so levels without them draw exactly as before.
   function rulesFor(cfg, seed) {
-    if (!cfg.s && !cfg.k && !cfg.l && !cfg.box) return null;
-    const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e, R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [], box: cfg.box ? m : -1 };
+    if (!cfg.s && !cfg.k && !cfg.l && !cfg.box && !cfg.lock && !cfg.gold) return null;
+    const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e;
+    const R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [], box: cfg.box ? m : -1, lock: Array(m).fill(-1), gold: cfg.gold ? m - 1 : -1 };
     for (const N of [].concat(cfg.s || [])) {             // a single number draws exactly as before
       let i = Math.floor(r() * cfg.n);
       while (R.seal[i]) i = Math.floor(r() * cfg.n);
@@ -51,6 +78,12 @@ window.Logic = (() => {
       used.add(i * 8 + k); used.add(i2 * 8 + k2); pairs.add(Math.min(i, i2) * 64 + Math.max(i, i2));
       R.link.push([i, k, i2, k2]);
     }
+    const free = [...Array(cfg.n).keys()];
+    for (let tries = 0, q = 0; q < (cfg.lock || 0) && tries < 200; tries++) {
+      const i = Math.floor(r() * cfg.n);
+      if (R.seal[i] || R.lock[i] >= 0 || R.link.some(l => l[0] === i || l[2] === i)) continue;
+      R.lock[i] = free.splice(Math.floor(r() * free.length), 1)[0]; q++;
+    }
     return R;
   }
   // A color board with R's red threads put on (tied bells tagged) and, if h, every bell but the top one covered;
@@ -58,14 +91,31 @@ window.Logic = (() => {
   function withLinks(sh, R, h = 0) {
     const out = sh.map(x => x.slice());
     if (R && R.box >= 0) while (out.length <= R.box) out.push([]);
+    if (R && R.gold >= 0 && !out.some(x => x.some(v => COL(v) === GOLD))) out[R.gold].push(GOLD);
     if (R && R.link) R.link.forEach(([i, k, i2, k2], q) => { out[i][k] = COL(out[i][k]) + TAG * (q + 1); out[i2][k2] = COL(out[i2][k2]) + TAG * (q + 1); });
     if (h) out.forEach(x => x.forEach((v, k) => { if (k < x.length - 1) x[k] = v + COV; }));
     return out;
+  }
+  // A cord j just finished with the gold bell: the last bell of its kind leaves the board (with its thread, if tied:
+  // the other end comes loose). Returns [shelf, position] of that bell, or null.
+  function takeExtra(n, j) {
+    if (!n[j].includes(GOLD)) return null;
+    const kind = fullKind(n[j]); if (kind < 0) return null;
+    for (let i = 0; i < n.length; i++) {
+      if (i === j || full(n[i])) continue;
+      const p = n[i].findIndex(v => v !== GOLD && COL(v) === kind);
+      if (p < 0) continue;
+      const t = tieNo(n[i][p]); n[i].splice(p, 1);
+      if (t) n.forEach(x => x.forEach((v, q) => { if (v !== GOLD && tieNo(v) === t) x[q] = v - TAG * t; }));
+      return [i, p];
+    }
+    return null;
   }
   // Applies move m ({i, j, k}) to a copy of board s; a thread whose two bells are now both on top comes loose.
   function step(s, m) {
     const n = s.map(x => x.slice());
     n[m.j].push(...n[m.i].splice(n[m.i].length - m.k, m.k));
+    takeExtra(n, m.j);
     n.forEach(x => { if (x.length && x[x.length - 1] >= COV) x[x.length - 1] -= COV; });   // new tops are uncovered
     const tops = n.map(x => (x.length ? x[x.length - 1] : -1)), tied = tops.filter(v => v >= TAG);
     tied.forEach(v => {
@@ -76,21 +126,24 @@ window.Logic = (() => {
   }
 
   function movesOf(sh, R = null) {
-    const out = [], done = R ? doneCount(sh) : 0;
+    const out = [], done = R ? doneCount(sh) : 0, kinds = R && R.lock ? doneKinds(sh) : null;
     sh.forEach((a, i) => {
       if (!a.length || full(a) || sealedNow(R, i, done) || a[a.length - 1] >= TAG) return;   // tied bell: stays
+      if (kinds && lockedNow(R, i, kinds)) return;
       const top = a[a.length - 1], run = runLen(a), emptyDone = new Set();
       sh.forEach((b, j) => {
         const cap = capOf(R, j);
-        if (i === j || b.length >= cap || sealedNow(R, j, done)) return;
+        if (i === j || b.length >= cap || sealedNow(R, j, done) || (kinds && lockedNow(R, j, kinds))) return;
+        if (top === GOLD && isBox(R, j)) return;
         const t = onlyAt(R, j); if (t >= 0 && t !== top) return;
         if (!b.length) {
           const kind = isBox(R, j) ? 'box' : t;                 // empty cords alike: try one; the box is its own
           if ((run === a.length && t === onlyAt(R, i) && !isBox(R, i) && !isBox(R, j)) || emptyDone.has(kind)) return;
           emptyDone.add(kind); out.push({ i, j, k: Math.min(run, cap), p: t >= 0 ? 1 : 0 }); return;
         }
-        if (COL(b[b.length - 1]) !== top) return;
-        const k = Math.min(run, cap - b.length); out.push({ i, j, k, p: k === run && b[b.length - 1] === top ? 2 : 1 });
+        const bt = b[b.length - 1];
+        if (COL(bt) !== top && top !== GOLD && bt !== GOLD) return;
+        const k = Math.min(run, cap - b.length); out.push({ i, j, k, p: k === run && bt === top ? 2 : 1 });
       });
     });
     return out.sort((a, b) => b.p - a.p);
@@ -148,7 +201,7 @@ window.Logic = (() => {
   }
   function hintRank(sh, m) {
     const from = sh[m.i], to = sh[m.j], rest = from.length - m.k, top = from[from.length - 1];
-    if (to.length && to.length + m.k === CAP && to.every(v => v === top)) return 1000;   // finishes a cord
+    if (to.length && full(step(sh, m)[m.j])) return 1000;                                 // finishes a cord
     let v = to.length ? (m.p === 2 ? 500 + 10 * m.k : 30) : 50;     // whole run on its own kind; part of a run; empty cord
     if (rest && from[rest - 1] >= TAG) v += 100;                       // uncovers a "?" bell or reaches a tied bell
     if (!rest) v += 20;                                                 // frees a cord
@@ -182,7 +235,7 @@ window.Logic = (() => {
 
   // Key of a board for "seen before" checks. Plain cords are interchangeable; sealed and hook cords are not.
   function stateKey(R) {
-    const tag = i => (sealAt(R, i) ? 'S' + i : '') + (onlyAt(R, i) >= 0 ? 'T' + onlyAt(R, i) : '') + (isBox(R, i) ? 'B' : '') + ':';
+    const tag = i => (sealAt(R, i) ? 'S' + i : '') + (onlyAt(R, i) >= 0 ? 'T' + onlyAt(R, i) : '') + (isBox(R, i) ? 'B' : '') + (lockKind(R, i) >= 0 ? 'L' + lockKind(R, i) : '') + ':';
     return R ? s => s.map((x, i) => tag(i) + x.join(',')).sort().join('|') : s => s.map(x => x.join(',')).sort().join('|');
   }
 
@@ -210,7 +263,7 @@ window.Logic = (() => {
   function board(cfg, L) {
     for (let a = 0; a < 800; a++) {
       const seed = a === 0 && cfg.seed ? cfg.seed : L * 7919 + a * 131, sh = gen(cfg.n, cfg.e, seed), R = rulesFor(cfg, seed);
-      if (valid(sh, cfg.n * 2, R, cfg.h)) { if (R && R.box >= 0) sh.push([]); return { sh, R }; }
+      if (valid(sh, cfg.n * 2, R, cfg.h)) { if (R && R.gold >= 0) sh[R.gold].push(GOLD); if (R && R.box >= 0) sh.push([]); return { sh, R }; }
     }
     return null;
   }
@@ -222,9 +275,11 @@ window.Logic = (() => {
   function level(cfg, L, pal) {
     const b = board(cfg, L); if (!b) return null;
     let id = 0;
-    const sh = b.sh.map(x => x.map((c, k) => ({ c: pal ? pal[c] : c, id: id++, h: cfg.h && k < x.length - 1 ? 1 : 0 })));
+    const sh = b.sh.map(x => x.map((c, k) => ({ c: c === GOLD ? GOLD : pal ? pal[c] : c, id: id++, h: cfg.h && k < x.length - 1 ? 1 : 0 })));
     if (b.R) b.R.link.forEach(([i, k, i2, k2], q) => { sh[i][k].t = q + 1; sh[i2][k2].t = q + 1; });
-    const rules = b.R && { seal: b.R.seal.slice(), only: b.R.only.map(c => (c >= 0 && pal ? pal[c] : c)), link: b.R.link.map(x => x.slice()), box: b.R.box };
+    const kind = c => (c >= 0 && pal ? pal[c] : c);
+    const rules = b.R && { seal: b.R.seal.slice(), only: b.R.only.map(kind), link: b.R.link.map(x => x.slice()), box: b.R.box,
+      lock: b.R.lock.map(kind), gold: b.R.gold };
     return { sh, rules };
   }
   const makeLevel = (cfg, L, pal) => { const l = level(cfg, L, pal); return l ? l.sh : null; };
@@ -415,8 +470,11 @@ window.Logic = (() => {
      S is the state game.js keeps (see CONTRACT.md): S.sh = shelves of cups {c, id, h}, S.moves,
      S.hist = undo snapshots (JSON strings), S.extra = extra shelf added. Still no DOM here. */
   const HIST_MAX = 80;
-  // A cord is served when it holds CAP bells of one kind, none still covered ('?') and none tied by a red thread.
-  const served = x => x.length === CAP && x.every(o => o.c === x[0].c && !o.t && !o.h);
+  // The kind of a cord's bells apart from the gold bell: -1 if mixed or none. (Use it, not x[0].c, for a served cord.)
+  const kindOf = x => { let k = -1; for (const o of x) { if (o.c === GOLD) continue; if (k < 0) k = o.c; else if (o.c !== k) return -1; } return k; };
+  // A cord is served when it holds CAP bells of one kind (one of them may be the gold bell), none still covered ('?')
+  // and none tied by a red thread.
+  const served = x => x.length === CAP && x.every(o => !o.t && !o.h) && x.filter(o => o.c === GOLD).length <= 1 && kindOf(x) >= 0;
   const colorsOf = sh => sh.map(x => x.map(o => o.c));
   // The board for Logic.solve (hints): colors, with tied bells tagged.
   const solverBoard = sh => sh.map(x => x.map(o => o.c + TAG * (o.t || 0) + COV * (o.h ? 1 : 0)));
@@ -440,10 +498,41 @@ window.Logic = (() => {
   // Served cords so far, and how many more must be served before sealed shelf i opens (0 = open or no seal).
   const servedCount = sh => sh.reduce((t, x) => t + (served(x) ? 1 : 0), 0);
   const sealLeft = (sh, R, i) => Math.max(0, sealAt(R, i) - servedCount(sh));
+  // The bell kind shelf i's lock still waits for, or -1 (open, or no lock). It opens once a cord of that kind is served.
+  const lockAt = (sh, R, i) => { const c = lockKind(R, i); return c >= 0 && !sh.some(x => served(x) && kindOf(x) === c) ? c : -1; };
+  // A cord j just served with the gold bell: the last cup of its kind leaves the board, wherever it hangs (a tied one
+  // takes its thread along). Returns {id, c, from, at, to} of that cup, or null.
+  function takeExtraCup(sh, j) {
+    const x = sh[j]; if (!served(x) || !x.some(o => o.c === GOLD)) return null;
+    const c = kindOf(x);
+    for (let i = 0; i < sh.length; i++) {
+      if (i === j || served(sh[i])) continue;
+      const p = sh[i].findIndex(o => o.c === c);
+      if (p < 0) continue;
+      const [o] = sh[i].splice(p, 1);
+      if (o.t) sh.forEach(y => y.forEach(q => { if (q.t === o.t) q.t = 0; }));
+      return { id: o.id, c, from: i, at: p, to: j };
+    }
+    return null;
+  }
+  // While shelf i's bells are held: the moves the gold bell would finish, [{j, id}] = target shelf and the cup it
+  // would take away. For the view's preview; [] on levels without the gold bell.
+  function goldTakes(sh, i, R = null) {
+    const out = [];
+    if (!sh.some(x => x.some(o => o.c === GOLD))) return out;
+    sh.forEach((_, j) => {
+      const k = legal(sh, i, j, R); if (!k) return;
+      const n = JSON.parse(JSON.stringify(sh));
+      const moved = n[i].splice(n[i].length - k, k); moved.forEach(o => o.h = 0); n[j].push(...moved);
+      const t = takeExtraCup(n, j); if (t) out.push({ j, id: t.id });
+    });
+    return out;
+  }
   // Why shelf j can't take the bells from shelf i, or '' if it can: 'seal', 'hook', 'link' (its bell is tied),
   // or 'no' (any other reason).
   function blocked(sh, i, j, R) {
     if (sealLeft(sh, R, i) || sealLeft(sh, R, j)) return 'seal';
+    if (lockAt(sh, R, i) >= 0 || lockAt(sh, R, j) >= 0) return 'lock';
     if (sh[i] && sh[i].length && sh[i][sh[i].length - 1].t) return 'link';
     const a = sh[i], t = onlyAt(R, j);
     if (t >= 0 && a && a.length && a[a.length - 1].c !== t) return 'hook';
@@ -454,24 +543,31 @@ window.Logic = (() => {
   function legal(sh, i, j, R = null) {
     const a = sh[i], b = sh[j];
     if (i === j || !a || !b || !a.length || served(a) || b.length >= capOf(R, j) || a[a.length - 1].t) return 0;
-    if (b.length && b[b.length - 1].c !== a[a.length - 1].c) return 0;
+    const top = a[a.length - 1].c;
+    if (b.length && b[b.length - 1].c !== top && top !== GOLD && b[b.length - 1].c !== GOLD) return 0;
     if (R) {
       if (sealLeft(sh, R, i) || sealLeft(sh, R, j)) return 0;
+      if (lockAt(sh, R, i) >= 0 || lockAt(sh, R, j) >= 0) return 0;
+      if (top === GOLD && isBox(R, j)) return 0;
       const t = onlyAt(R, j); if (t >= 0 && a[a.length - 1].c !== t) return 0;
     }
     return Math.min(liftLen(a), capOf(R, j) - b.length);
   }
   const hasMoves = (sh, R = null) => sh.some((_, i) => sh.some((_, j) => legal(sh, i, j, R)));
-  const won = sh => sh.every(x => !x.length || served(x));
+  const won = sh => sh.every(x => !x.length || served(x) || (x.length === 1 && x[0].c === GOLD));
   // Moves the top run from i to j. Moved cups and every shelf's new top cup are uncovered, and red threads with
-  // both bells on top come loose (S.loose = their numbers, [] if none). Returns the number of cups moved
-  // (0 if the move isn't legal; S is then unchanged).
+  // both bells on top come loose (S.loose = their numbers, [] if none). S.taken = the cup a gold-bell cord took
+  // away ({id, c, from, at, to}) or null; S.opened = locked shelves that opened ([] if none). Returns the number of
+  // cups moved (0 if the move isn't legal; S is then unchanged).
   function move(S, i, j) {
     const k = legal(S.sh, i, j, S.rules); if (!k) return 0;
     S.hist.push(JSON.stringify({ sh: S.sh, moves: S.moves }));
     if (S.hist.length > HIST_MAX) S.hist.shift();
+    const locked = S.sh.map((_, q) => q).filter(q => lockAt(S.sh, S.rules, q) >= 0);
     const moved = S.sh[i].splice(S.sh[i].length - k, k);
     moved.forEach(o => o.h = 0); S.sh[j].push(...moved);
+    S.taken = takeExtraCup(S.sh, j);
+    S.opened = locked.filter(q => lockAt(S.sh, S.rules, q) < 0);
     S.sh.forEach(x => { if (x.length) x[x.length - 1].h = 0; });
     S.loose = loosen(S.sh);
     S.moves++;
@@ -480,7 +576,7 @@ window.Logic = (() => {
   // Steps back one move. Returns false if there is nothing to undo.
   function undo(S) {
     if (!S.hist.length) return false;
-    const h = JSON.parse(S.hist.pop()); S.sh = h.sh; S.moves = h.moves; S.loose = [];
+    const h = JSON.parse(S.hist.pop()); S.sh = h.sh; S.moves = h.moves; S.loose = []; S.taken = null; S.opened = [];
     return true;
   }
   // Adds one empty shelf (once per level). Undo snapshots get it too, so undo never removes it.
@@ -491,8 +587,8 @@ window.Logic = (() => {
     return true;
   }
 
-  return { CAP, BOX, isBox, capOf, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
+  return { CAP, BOX, isBox, capOf, TAG, COV, GOLD, fullKind, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
     PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend, DAILY, dayOf, canPlay, dayLeft, noteWin, ticket,
     JOURNEY, journey, openChest, GOALS, goalsOf, goalEvent, goalsView, claimGoal, openGoalBox, doubleGoalBox, marks,
-    served, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
+    served, kindOf, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, lockAt, goldTakes, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
 })();

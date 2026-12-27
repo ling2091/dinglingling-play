@@ -89,7 +89,10 @@ window.View = (() => {
     {n:'Lotus crane',z:'莲鹤铃',c:'#5f7f62',s:'春秋·莲鹤方壶',t:'1923年河南新郑出土的莲鹤方壶，盖顶是盛开的双层莲瓣，中间站着一只展翅欲飞的仙鹤。'}
   ];
   // one retry if a sprite fails to load (seen once on a busy local server)
-  const bellImg = (c, h) => `<img src="${IMG}bell-${h ? 'cover' : c}.webp" alt="" draggable="false" onerror="this.onerror=null;this.src+='?r'">`;
+  // the gold bell (金铃, Logic.GOLD) is not a bell kind: it has its own picture and name
+  const isGold = c => typeof Logic !== 'undefined' && c === Logic.GOLD;
+  const bellImg = (c, h) => `<img src="${IMG}bell-${h ? 'cover' : isGold(c) ? 'gold' : c}.webp" alt="" draggable="false" onerror="this.onerror=null;this.src+='?r'">`;
+  const nm = c => isGold(c) ? '金铃' : TEAS[c] ? TEAS[c].z : '风铃';
 
   /* ---------- text ---------- */
   // Bridge: game.js and levels.js still pass English text. Known strings are shown in Chinese here
@@ -232,7 +235,7 @@ window.View = (() => {
     return 261.63 * Math.pow(2, (12 * Math.floor(d / 5) + PST[d % 5]) / 12);
   }
   function pluck(i, c, w = 0, v = 1) {
-    const f = harpF(i), V = c != null && VOICE[c];
+    const f = harpF(i), V = c != null && (isGold(c) ? VOICE[12] : VOICE[c]);
     if (V) V(f / (V.reg || 1), w, v);
     else tone(f, .9, .06 * v, [[1, 1], [2, .3], [3, .12]], 'triangle', w);   // an empty cord: a soft string
   }
@@ -324,15 +327,16 @@ window.View = (() => {
     while (shelves.length < n) {
       const e = document.createElement('button'); e.className = 'shelf'; e.dataset.i = shelves.length;
       e.innerHTML = '<i class="knot" aria-hidden="true"></i>' + Array.from({ length: Logic.CAP }, (_, k) => `<i class="hk" style="--s:${k}" aria-hidden="true"></i>`).join('') +
-        '<span class="sent" aria-hidden="true"></span><span class="tag" aria-hidden="true"></span><span class="bx" aria-hidden="true"></span>';
+        '<span class="sent" aria-hidden="true"></span><span class="tag" aria-hidden="true"></span><span class="bx" aria-hidden="true"></span>' +
+        '<span class="lk" aria-hidden="true"><b class="lkm"></b><img class="lkp" src="assets/img/ui/lock.webp" alt="" draggable="false"></span>';
       b.appendChild(e); shelves.push(e);
     }
     b.style.setProperty('--cw', G.cw + 'px');
     shelves.forEach((e, i) => { const s = G.slots[i]; Object.assign(e.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' }); e.style.setProperty('--k', i); });
   }
   function newBell(o) {
-    const e = document.createElement('div'); e.className = 'bell'; e.dataset.id = o.id; e.dataset.h = o.h;
-    e.innerHTML = `<div class="bi">${bellImg(o.c, o.h)}</div><i class="tk" aria-hidden="true"></i>`;
+    const e = document.createElement('div'); e.className = isGold(o.c) ? 'bell gold' : 'bell'; e.dataset.id = o.id; e.dataset.h = o.h;
+    e.innerHTML = `<div class="bi">${bellImg(o.c, o.h)}</div><i class="tk" aria-hidden="true"></i>` + (isGold(o.c) ? '<b class="bd" aria-hidden="true">百搭</b>' : '');
     $('board').appendChild(e); return e;
   }
   // Visual centre of an element in board coordinates (includes any running animation).
@@ -366,10 +370,15 @@ window.View = (() => {
     });
     // new level (or hot restore): build every bell
     if (fresh) nw.forEach((v, id) => els.set(id, newBell(v.o)));
+    const born = [];
+    if (!fresh) nw.forEach((v, id) => { if (!els.has(id)) { els.set(id, newBell(v.o)); born.push(id); } });
+    // the bell a gold-bell cord took away (S.taken): it leaves in two steps (takeAway), not at once
+    const tk = S.taken && !undoing && els.has(S.taken.id) && !nw.has(S.taken.id) ? S.taken : null;
+    if (tk) { const te = els.get(tk.id); els.delete(tk.id); takeAway(te, tk); }
     els.forEach((e, id) => { if (!nw.has(id)) { e.remove(); els.delete(id); } });
 
     // kinds that are served right now; a box that was packed for a cord that is no longer served (undo) goes back
-    const doneKinds = new Set(S.sh.filter(isDone).map(x => x[0].c));
+    const doneKinds = new Set(S.sh.filter(isDone).map(x => Logic.kindOf(x)));
     if (fresh) { buildQueue(S); doneKinds.forEach(c => { packed.add(c); sent.add(c); }); }
     new Set([...packed, ...deliveries.keys()]).forEach(c => { if (!doneKinds.has(c)) { cancelDelivery(c); packed.delete(c); sent.delete(c); } });
     holding.forEach(c => { if (!doneKinds.has(c)) holding.delete(c); });
@@ -380,16 +389,26 @@ window.View = (() => {
     // a busy board (lots of bells) keeps fewer moving layers: phones' compositors flash tiles when overloaded
     const busy = S.sh.reduce((n, x) => n + x.length, 0) > 36;
     document.body.classList.toggle('calm', busy);
+    // while bells are held: the cords the gold bell would finish, and the bell each would take away (收)
+    const gt = S.sel >= 0 && !S.won && Logic.goldTakes ? Logic.goldTakes(S.sh, S.sel, S.rules) : [];
+    const gtJ = new Set(gt.map(g => g.j)), gtId = new Set(gt.map(g => g.id));
     S.sh.forEach((x, i) => {
-      const s = G.slots[i], e = shelves[i], d = isDone(x), top = x[x.length - 1], c = d ? x[0].c : -1;
+      const s = G.slots[i], e = shelves[i], d = isDone(x), top = x[x.length - 1], c = d ? Logic.kindOf(x) : -1;
       const only = Logic.onlyAt(S.rules, i), sl = Logic.sealLeft(S.sh, S.rules, i), bx = i === boxI;
+      const lk = Logic.lockAt ? Logic.lockAt(S.sh, S.rules, i) : -1;
       e.className = ['shelf', i === S.sel ? 'sel' : '', d ? 'done' : '', d && holding.has(c) ? 'wait' : '', d && packed.has(c) && !deliveries.has(c) ? 'gone' : '',
-        S.hm && (S.hm[0] === i || S.hm[1] === i) ? 'hint' : '', only >= 0 ? 'only' : '', sl ? 'sealed' : '', bx ? 'box' : ''].join(' ');
+        S.hm && (S.hm[0] === i || S.hm[1] === i) ? 'hint' : '', only >= 0 ? 'only' : '', sl ? 'sealed' : '', bx ? 'box' : '',
+        lk >= 0 ? 'locked' : '', gtJ.has(i) ? 'gtake' : ''].join(' ');
+      // 风铃锁: a brass lock at the foot of the cord with the bell kind that opens it; it drops off when it opens
+      const lt = e.querySelector('.lk'), lm = lt.querySelector('.lkm');
+      if (lk >= 0 && +lm.dataset.c !== lk) { lm.dataset.c = lk; lm.innerHTML = bellImg(lk, 0); }
+      if (!fresh && S.opened && S.opened.includes(i) && lk < 0) dropLock(e, lt);
       // 专用挂钩: jade hooks and a little tag at the foot of the cord with the one bell it takes
       const tg = e.querySelector('.tag');
       if (+tg.dataset.c !== only) { tg.dataset.c = only; tg.innerHTML = only >= 0 ? bellImg(only, 0) : ''; }
-      if (bx) e.setAttribute('aria-label', `小盒子，${x.length ? `${x.length} 个${TEAS[top.c] && !top.h ? TEAS[top.c].z : '风铃'}` : '空的'}，最多放 ${Logic.BOX} 个同一种风铃`);
-      else e.setAttribute('aria-label', (x.length ? `第 ${i + 1} 根挂绳，${x.length} 个风铃，最下面：${top.h ? '包着布的风铃' : TEAS[top.c].z}${d ? '，已打包送出' : ''}` : `第 ${i + 1} 根挂绳，空的`) +
+      if (bx) e.setAttribute('aria-label', `小盒子，${x.length ? `${x.length} 个${!top.h ? nm(top.c) : '风铃'}` : '空的'}，最多放 ${Logic.BOX} 个同一种风铃`);
+      else e.setAttribute('aria-label', (x.length ? `第 ${i + 1} 根挂绳，${x.length} 个风铃，最下面：${top.h ? '包着布的风铃' : nm(top.c)}${d ? '，已打包送出' : ''}` : `第 ${i + 1} 根挂绳，空的`) +
+        (lk >= 0 ? `，锁着：先装好一串${nm(lk)}才能打开` : '') + (gtJ.has(i) ? '，挂过去就能和金铃凑成一串' : '') +
         (only >= 0 ? `，专用挂钩：只挂${TEAS[only].z}` : '') + (sl ? `，贴着封条：再装好 ${sl} 串才能揭开` : '') +
         (top && top.t ? '，最下面的被红线牵着' : ''));
       x.forEach((o, k) => {
@@ -400,6 +419,7 @@ window.View = (() => {
         el.classList.toggle('lift', i === S.sel && k >= x.length - lift);
         el.classList.toggle('lit', d);
         el.classList.toggle('sealed', !!sl);
+        el.classList.toggle('take', gtId.has(o.id));
         // a knot stays until its thread has actually snapped (after the moving bell lands)
         if (o.t) el.classList.add('tied'); else if (!knotted.has(el)) el.classList.remove('tied');
         el.classList.toggle('gone', d && packed.has(c) && !el.classList.contains('packing'));
@@ -409,6 +429,9 @@ window.View = (() => {
         }
       });
     });
+    born.forEach(id => { const e = els.get(id); e && e.animate([{ opacity: 0, scale: .6 }, { opacity: 1, scale: 1 }], { duration: 320, easing: 'ease-out' }); });
+    // bells on taken bells' cord, still shown in place for a moment: the ones below it close the gap after it leaves
+    if (gt.length) S.sh.forEach(x => x.forEach(o => { const e = els.get(o.id); if (e && gtId.has(o.id)) e.setAttribute('aria-label', '会被一起收走'); }));
     where.clear(); nw.forEach((v, id) => where.set(id, { i: v.i, k: v.k }));
 
     // ---- motion ----
@@ -444,7 +467,8 @@ window.View = (() => {
         const bb = { x: parseFloat(e.style.left), y: parseFloat(e.style.top) }, dx = a.x - bb.x, dy = a.y - bb.y;
         if (Math.abs(dx) + Math.abs(dy) < 2) return;
         e.getAnimations().forEach(x => x.cancel());
-        e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,.7,.3,1)' });
+        const wait = tk && nw.get(id).i === tk.from ? TAKE_WAIT + 250 : 0;   // the gap closes once the taken bell has left
+        e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 380, delay: wait, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
       });
     }
 
@@ -551,7 +575,7 @@ window.View = (() => {
 
   /* ---------- orders: three pre-ordered bell strings at a time ---------- */
   function buildQueue(S) {
-    const kinds = [...new Set(S.sh.flat().map(o => o.c))].sort((a, b) => a - b);
+    const kinds = [...new Set(S.sh.flat().map(o => o.c))].filter(c => TEAS[c]).sort((a, b) => a - b);
     const r = Logic.rng(S.L * 977 + 31);
     for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
     queue = kinds;
@@ -591,7 +615,7 @@ window.View = (() => {
   // A cord was just finished. Its order card on show: pack it now. Otherwise it rings, then waits on its cord.
   function served(c) {
     const S = lastS; if (!S) return;
-    const i = S.sh.findIndex(x => isDone(x) && x[0].c === c); if (i < 0 || deliveries.has(c) || packed.has(c)) return;
+    const i = S.sh.findIndex(x => isDone(x) && Logic.kindOf(x) === c); if (i < 0 || deliveries.has(c) || packed.has(c)) return;
     if (S.won) { holding.add(c); return rushAll(); }
     if (onShow(c)) return deliver(c, false);
     holding.add(c); refreshCords();
@@ -612,7 +636,7 @@ window.View = (() => {
     [...holding].forEach(c => {
       if (!onShow(c)) return;
       holding.delete(c);
-      if (S.sh.some(x => isDone(x) && x[0].c === c)) deliver(c, true);
+      if (S.sh.some(x => isDone(x) && Logic.kindOf(x) === c)) deliver(c, true);
     });
   }
   // The level is won: every cord still waiting is packed now, a little apart, and flies quickly to its card
@@ -622,14 +646,14 @@ window.View = (() => {
     let k = 0;
     [...holding].forEach(c => {
       holding.delete(c);
-      if (S.sh.some(x => isDone(x) && x[0].c === c) && !deliveries.has(c) && !packed.has(c)) deliver(c, false, k++ * 100);
+      if (S.sh.some(x => isDone(x) && Logic.kindOf(x) === c) && !deliveries.has(c) && !packed.has(c)) deliver(c, false, k++ * 100);
     });
     refreshCords();
   }
   // rush: delay in ms when the level is over (a fast delivery); undefined in normal play
   function deliver(c, rang, rush) {
     const S = lastS; if (!S) return;
-    const i = S.sh.findIndex(x => isDone(x) && x[0].c === c); if (i < 0) return;
+    const i = S.sh.findIndex(x => isDone(x) && Logic.kindOf(x) === c); if (i < 0) return;
     say(`${TEAS[c].z}挂满一串，装进礼盒送出`);
     const d = { timers: [], nodes: [], anims: [] }; deliveries.set(c, d);
     shelves[i] && shelves[i].classList.remove('wait');
@@ -871,6 +895,48 @@ window.View = (() => {
   /* 封条: a sealed cord carries two crossed strips of rice paper and a red stamp with the number of cords still to serve.
      The bells stay visible behind the paper. When the number reaches 0 the strips tear off and fall (calm: fade);
      an undo that seals the cord again just puts the paper back. */
+  /* ---------- the gold bell (金铃) took the 4th bell of a kind away: S.taken = {id, c, from, at, to} ----------
+     Two steps, so it is clear where it went: it stays lit in its place for a moment, then flies into cord `to`
+     and melts into it. The cord's packing waits for it (flightEnd). */
+  const TAKE_WAIT = 700;
+  function takeAway(e, t) {
+    e.classList.remove('take', 'lift'); e.classList.add('taken');
+    const t0 = Math.max(0, flightEnd - performance.now()), fly = reduce ? 300 : DUR;
+    flightEnd = Math.max(flightEnd, performance.now() + t0 + TAKE_WAIT + fly + 120);
+    busyUntil = Math.max(busyUntil, flightEnd + 200);
+    later(() => {
+      const s = G && G.slots[t.to]; if (!s || !e.isConnected) { e.remove(); return; }
+      const br = $('board').getBoundingClientRect(), a = centre(e, br), p = at(s, 1.5, G.cw);
+      e.getAnimations().forEach(x => x.cancel());
+      e.style.left = p.x + 'px'; e.style.top = p.y + 'px';
+      const end = () => {
+        pluck(t.to, t.c, 0, .8);
+        (lastS && lastS.sh[t.to] || []).map(o => els.get(o.id)).filter(Boolean).forEach((b, k) => setTimeout(() => ring(b, 10 - k * 2), k * 80));
+        const g = e.animate([{ opacity: 1, scale: 1, filter: 'brightness(1.2)' }, { opacity: 0, scale: .3, filter: 'brightness(2)' }], { duration: 380, easing: 'ease-in', fill: 'forwards' });
+        g.onfinish = () => e.remove();
+        petalsAt(t.to);
+      };
+      if (reduce) { e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = () => { e.remove(); pluck(t.to, t.c, 0, .8); }; return; }
+      pluck(t.from, t.c, 0, .6);
+      e.classList.add('fly');
+      e.animate(swing(a, p, G.cw), { duration: DUR, easing: EASE }).onfinish = end;
+    }, t0 + TAKE_WAIT);
+  }
+  // A lock (风铃锁) just opened: it waits for the last bell to land, clicks open and drops off the cord.
+  function dropLock(e, lt) {
+    const c = lt.cloneNode(true); c.classList.add('drop'); e.appendChild(c);
+    const wait = Math.max(0, flightEnd - performance.now()) + 380;
+    later(() => {
+      tone(1320, .12, .04, [[1, 1], [2.4, .3]], 'square', 0); tone(1760, .25, .035, [[1, 1], [2.7, .2]], 'sine', .07);
+      buzz('light', 12);
+      if (reduce) { c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, fill: 'forwards' }).onfinish = () => c.remove(); return; }
+      c.querySelector('.lkp').animate([{ transform: 'none' }, { transform: 'translateY(-18%) rotate(-12deg)', offset: .25 }, { transform: 'translateY(-10%) rotate(8deg)', offset: .4 }, { transform: 'none', offset: .5 }],
+        { duration: 500, easing: 'ease-out' });
+      c.animate([{ transform: 'none', opacity: 1 }, { transform: 'none', opacity: 1, offset: .4 },
+        { transform: `translate(${G.cw * .3}px,${G.cw * 2.2}px) rotate(38deg)`, opacity: 0 }], { duration: 1100, easing: 'cubic-bezier(.45,0,.8,.5)', fill: 'forwards' })
+        .onfinish = () => c.remove();
+    }, wait);
+  }
   function drawSeals(S, fresh) {
     const b = $('board');
     S.sh.forEach((x, i) => {
@@ -916,7 +982,7 @@ window.View = (() => {
   function refreshCords() {
     const S = lastS; if (!S || !G) return;
     S.sh.forEach((x, i) => {
-      const d = isDone(x), c = d ? x[0].c : -1, gone = d && packed.has(c) && !deliveries.has(c);
+      const d = isDone(x), c = d ? Logic.kindOf(x) : -1, gone = d && packed.has(c) && !deliveries.has(c);
       shelves[i] && shelves[i].classList.toggle('gone', gone);
       shelves[i] && shelves[i].classList.toggle('wait', d && holding.has(c));
       x.forEach(o => { const e = els.get(o.id); if (e && d && packed.has(c)) { e.classList.add('gone'); if (!deliveries.has(c)) { e.classList.remove('packing'); e.getAnimations().forEach(a => a.cancel()); } } });
@@ -961,6 +1027,15 @@ window.View = (() => {
   function win(info) {
     const S = lastS;
     clearTimeout(winT);
+    // a gold bell left unused fades away before the result card
+    els.forEach(e => {
+      if (!e.classList.contains('gold') || e.classList.contains('gone') || e.classList.contains('vanish')) return;
+      e.classList.add('vanish');
+      const w = Math.max(0, flightEnd - performance.now()) + 200;
+      e.animate([{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 1, transform: 'translateY(-8%)', filter: 'brightness(1.6) drop-shadow(0 0 8px #ffe08a)', offset: .3 },
+        { opacity: 0, transform: `translateY(${-G.cw * .9}px) scale(.6)`, filter: 'brightness(2)' }], { duration: reduce ? 400 : 900, delay: w, easing: 'ease-in', fill: 'both' });
+      busyUntil = Math.max(busyUntil, performance.now() + w + 950);
+    });
     // waits while finished cords are still holding for their card or a box is on its way
     const check = () => {
       if (lastS !== S || !S.won) return;
@@ -1043,6 +1118,19 @@ window.View = (() => {
       show(`<h2>连环铃</h2><div class="teach"><div class="tlink"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="th" vector-effect="non-scaling-stroke" d="M27,40 C27,84 73,92 73,66"/><path class="hl" vector-effect="non-scaling-stroke" d="M27,40 C27,84 73,92 73,66"/></svg>
         <span class="tb a">${bellImg(a, 0)}<i class="tk"></i></span><span class="tb b">${bellImg(b2, 0)}<i class="tk"></i></span></div></div>
         <p>红线牵着两只风铃：<br>被牵着的风铃取不下来。</p><p class="small">两头都露到最下面，红线就松开了。<br>同样的风铃可以挂在它下面。</p>
+        <div class="row"><button class="pbtn" data-act="close">知道了</button></div>`, 'teachc');
+    } else if (kind === 'lock') {
+      const R2 = R && R.lock ? R.lock : [], li = R2.findIndex(c => c >= 0), c = li >= 0 ? R2[li] : 0;
+      const k = S && S.sh && li >= 0 && S.sh[li] ? S.sh[li].filter(o => !o.h && TEAS[o.c]).map(o => o.c) : [];
+      show(`<h2>风铃锁</h2><div class="teach"><div class="tlock"><span class="tb">${bellImg(k[0] != null ? k[0] : 1, 0)}</span><span class="tb">${bellImg(k[1] != null ? k[1] : 2, 0)}</span>
+        <span class="lk"><b class="lkm">${bellImg(c, 0)}</b><img class="lkp" src="assets/img/ui/lock.webp" alt=""></span></div></div>
+        <p>锁上画着哪种风铃，<br>就先装好一串那种，锁才会打开。</p><p class="small">打开前，这根挂绳不能取，也不能放。<br>现在要先装好一串${nm(c)}。</p>
+        <div class="row"><button class="pbtn" data-act="close">知道了</button></div>`, 'teachc');
+    } else if (kind === 'gold') {
+      const k = S && S.sh ? S.sh.flat().filter(o => !o.h && TEAS[o.c]).map(o => o.c) : [];
+      const c = k.length ? k[k.length - 1] : 0;
+      show(`<h2>金铃</h2><div class="teach"><div class="tgold"><span class="tb">${bellImg(c, 0)}</span><span class="tb">${bellImg(c, 0)}</span><span class="tb g">${bellImg(Logic.GOLD, 0)}<b class="bd">百搭</b></span><span class="tb">${bellImg(c, 0)}</span></div></div>
+        <p>金铃是百搭的：它能挂在任何风铃下面，<br>任何风铃也能挂在它下面。</p><p class="small">三只同种加金铃就算一串，<br>多出来的那只同种风铃，<br>不管压在哪里都会一起收走。<br>金铃用不用都行。</p>
         <div class="row"><button class="pbtn" data-act="close">知道了</button></div>`, 'teachc');
     } else if (kind === 'box') {
       const k = S && S.sh ? S.sh.flat().filter(o => !o.h).map(o => o.c) : [0];
@@ -1463,5 +1551,5 @@ window.View = (() => {
   if ($('sMap')) $('sMap').addEventListener('click', () => { closeStart(); $('bMap').click(); });
   if ($('sGoals')) $('sGoals').addEventListener('click', () => { closeStart(); $('bGoals').click(); });
 
-  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link', 'box'], reduce, journey, chest, goals, marks, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
+  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link', 'box', 'lock', 'gold'], reduce, journey, chest, goals, marks, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
 })();

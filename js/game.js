@@ -76,15 +76,16 @@ function intro() {
   saveProg();                                  // saved now: closing the cards early (Escape) must not lose them
   V.meet(fresh, () => { if (S && S.L === L) teach(); });
 }
-// The first level with a sealed cord, a hook, a red thread or the small box explains it once (View.teach, optional). prog.taught
+// The first level with a sealed cord, a hook, a red thread, the small box, a lock or the gold bell explains it once (View.teach, optional). prog.taught
 // remembers it, but only once the view says the card really opened (the callback): the view may hold the card while
 // the start screen or another dialog is up, and drop it if the player leaves the level; then it comes back next time.
 function teach() {
   if (!S.rules || typeof V.teach !== 'function') return;
-  const has = { seal: S.rules.seal.some(v => v > 0), hook: S.rules.only.some(v => v >= 0), link: S.sh.some(x => x.some(o => o.t)), box: S.rules.box >= 0 };
+  const has = { seal: S.rules.seal.some(v => v > 0), hook: S.rules.only.some(v => v >= 0), link: S.sh.some(x => x.some(o => o.t)), box: S.rules.box >= 0,
+    lock: !!S.rules.lock && S.rules.lock.some(v => v >= 0), gold: S.rules.gold >= 0 };
   // View.teachKinds lists the cards the view can draw; older views drew only 'seal' and 'hook'.
   const can = Array.isArray(V.teachKinds) ? V.teachKinds : ['seal', 'hook'];
-  const L = S.L, kind = ['seal', 'hook', 'link', 'box'].find(k => has[k] && can.includes(k) && !prog.taught.includes(k));
+  const L = S.L, kind = ['seal', 'hook', 'link', 'box', 'lock', 'gold'].find(k => has[k] && can.includes(k) && !prog.taught.includes(k));
   if (!kind) return;
   setTimeout(() => {
     if (!S || S.L !== L || S.won || V.isOpen()) return;
@@ -102,6 +103,8 @@ function tap(i) {
   const left = Lg.sealLeft(S.sh, S.rules, i);
   if (S.sel < 0) {
     if (left) { V.shake(i); V.sfx('no'); sealToast(left); return; }
+    const lk = Lg.lockAt(S.sh, S.rules, i);
+    if (lk >= 0) { V.shake(i); V.sfx('no'); lockToast(lk); return; }
     if (x.length && x[x.length - 1].t) { V.shake(i); V.sfx('no'); V.toast(LINK_TIP); return; }
     if (!x.length || done(x)) { V.shake(i); return; }
     S.sel = i; V.sfx('pick'); draw(); return;
@@ -112,6 +115,7 @@ function tap(i) {
     if (why === 'no' && x.length && !done(x) && !x[x.length - 1].t) { S.sel = i; V.sfx('pick'); draw(); return; }
     V.shake(i); V.sfx('no');
     if (why === 'seal') sealToast(left);
+    else if (why === 'lock') lockToast(Math.max(Lg.lockAt(S.sh, S.rules, i), Lg.lockAt(S.sh, S.rules, S.sel)));
     else if (why === 'no' && x.length && x[x.length - 1].t) V.toast(LINK_TIP);
     else if (why === 'hook') { const t = Lg.onlyAt(S.rules, i); V.toast(`这个挂钩只挂${V.TEAS[t] ? V.TEAS[t].z : '一种风铃'}`); }
     return;
@@ -120,14 +124,35 @@ function tap(i) {
   Lg.move(S, from, i);
   draw();
   if (S.loose && S.loose.length) V.toast('红线松开了！');
+  if (S.taken) {
+    // the view shows the taken bell leaving (S.taken); say why once it has
+    const z = bellName(S.taken.c);
+    setTimeout(() => V.toast(`金铃顶替了一只${z}，多出来的那只${z}也一起收走了`), 700);
+    if (!prog.taught.includes('goldUse')) { prog.taught.push('goldUse'); saveProg(); }
+    track('gold_use', { L: S.L });
+  }
+  if (S.opened && S.opened.length) V.toast(`${bellName(S.rules.lock[S.opened[0]])}装好了，锁打开了！`);
   if (done(S.sh[i])) {
-    const c = S.sh[i][0].c; V.sfx('serve'); V.served(c); unlock('bells', c);
+    const c = Lg.kindOf(S.sh[i]); V.sfx('serve'); V.served(c); unlock('bells', c);
     Lg.goalEvent(prog, today(), 'serve'); saveProg(); marks();
     // a seal that just opened: its count reached the served cords
     if (S.rules && S.rules.seal.some((N, k) => N > 0 && N === Lg.servedCount(S.sh))) sealToast(0);
   } else V.sfx('move');
   check();
+  goldNudge();
 }
+// The first time the gold bell can finish a cord (until the player has done it once): point at it like a hint.
+function goldNudge() {
+  if (!S || S.won || !S.rules || S.rules.gold < 0 || S.nudged || prog.taught.includes('goldUse')) return;
+  const g = S.sh.findIndex(x => x.length && x[x.length - 1].c === Lg.GOLD); if (g < 0) return;
+  const t = Lg.goldTakes(S.sh, g, S.rules); if (!t.length) return;
+  S.nudged = true; S.hm = [g, t[0].j]; draw();
+  V.toast('金铃能凑齐发光的那一串：拿起金铃挂过去试试');
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => { if (S) { S.hm = null; draw(); } }, 5000);
+}
+const bellName = c => (V.TEAS && V.TEAS[c] ? V.TEAS[c].z : '风铃');
+// A locked cord (风铃锁) opens once a cord of its bell kind is served.
+const lockToast = c => V.toast(`锁着：先装好一串${bellName(c)}，这根挂绳才能用`);
 // A bell tied by a red thread (连环铃) stays until both ends are on top of their cords.
 const LINK_TIP = '被红线牵着：另一头也露到最下面，红线才会松开';
 // A sealed cord (封条) opens after more cords are served.
