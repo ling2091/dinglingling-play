@@ -199,12 +199,23 @@ window.Logic = (() => {
     for (const m of bottoms.values()) g += m - 1;
     return g;
   }
+  const clean = x => x.length > 0 && x.every(v => v < TAG && v !== GOLD && v === x[0]);
   function hintRank(sh, m) {
     const from = sh[m.i], to = sh[m.j], rest = from.length - m.k, top = from[from.length - 1];
-    if (to.length && full(step(sh, m)[m.j])) return 1000;                                 // finishes a cord
-    let v = to.length ? (m.p === 2 ? 500 + 10 * m.k : 30) : 50;     // whole run on its own kind; part of a run; empty cord
-    if (rest && from[rest - 1] >= TAG) v += 100;                       // uncovers a "?" bell or reaches a tied bell
+    if (to.length && full(step(sh, m)[m.j])) return 1000 - m.k;          // finishes a cord (the few onto the many)
+    // Whole run onto its own kind (the bigger the pile it joins, the better: move the few onto the many, not back);
+    // part of a run onto its own kind (it fills that cord without finishing it); a move to an empty cord.
+    let v = to.length ? (m.p === 2 ? 500 + 10 * to.length : 30) : 50;
+    const uncovers = rest && from[rest - 1] >= TAG;
+    if (uncovers) v += 100;                                            // uncovers a "?" bell or reaches a tied bell
+    // Part of a run that only splits a pile in two and shows nothing new: the next hint would pour it back.
+    else if (to.length && m.p !== 2 && rest && COL(from[rest - 1]) === COL(top)) v = 5;
     if (!rest) v += 20;                                                 // frees a cord
+    // A clean cord (all one kind, nothing hidden) is where its kind collects. Pouring it onto a cord with other bells
+    // under that kind only has to be poured back later (the back-and-forth the user saw): rank it below everything
+    // but dead ends. Stacking onto a clean cord is the better of two same-kind moves.
+    if (to.length && clean(from) && !rest && !clean(to)) v = 10;
+    else if (to.length && clean(to) && m.p === 2) v += 40;
     return v + 5 * (seenGroups(sh) - seenGroups(step(sh, m)));
   }
   // seen: state keys (stateKey(R)) of positions already played; a hint never leads back to one of them.
@@ -213,9 +224,11 @@ window.Logic = (() => {
     const key = stateKey(R), until = ms === Infinity ? Infinity : Date.now() + ms;
     const ranked = movesOf(start, R).filter(m => !seen || !seen.has(key(step(start, m))))
       .map(m => ({ m, v: hintRank(start, m) })).sort((x, y) => y.v - x.v);
-    let maybe = null;
+    let maybe = null; const tried = new Set();
     for (const { m } of ranked.slice(0, tries)) {
       const left = until - Date.now(); if (left <= 0) break;
+      // Two moves can reach the same position (9 onto 99, or 99 onto 9): only the better-ranked one is a candidate.
+      const k = key(step(start, m)); if (tried.has(k)) continue; tried.add(k);
       const r = canWin(step(start, m), R, limit, left);
       if (r === true) return [m.i, m.j];
       if (r === null && !maybe) maybe = [m.i, m.j];

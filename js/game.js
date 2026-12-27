@@ -335,7 +335,9 @@ function hint() {
   if (!p) { V.toast('这样走不通了，试试撤销或加一根挂绳。'); return; }
   const go = () => {
     const q = hintNow(); if (!q) return;      // board may have changed while the ad played
-    S.usedHint = true; S.sel = -1; S.hm = q; draw();
+    // Pick the bells up for the player (as if they tapped that cord) and flash only where they go: with both
+    // cords flashing the same, a player could move them the other way, and the next hint would move them back.
+    S.usedHint = true; S.sel = q[0]; S.hm = [q[1], q[1]]; V.sfx('pick'); draw();
     clearTimeout(hintTimer); hintTimer = setTimeout(() => { S.hm = null; draw(); }, 4000);
   };
   if (S.hint > 0) { S.hint--; track('booster_use', { booster: 'hint', via: 'free' }); go(); } else boost('一次提示', 'hint', go);

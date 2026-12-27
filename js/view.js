@@ -328,7 +328,7 @@ window.View = (() => {
       const e = document.createElement('button'); e.className = 'shelf'; e.dataset.i = shelves.length;
       e.innerHTML = '<i class="knot" aria-hidden="true"></i>' + Array.from({ length: Logic.CAP }, (_, k) => `<i class="hk" style="--s:${k}" aria-hidden="true"></i>`).join('') +
         '<span class="sent" aria-hidden="true"></span><span class="tag" aria-hidden="true"></span><span class="bx" aria-hidden="true"></span>' +
-        '<span class="lk" aria-hidden="true"><b class="lkm"></b><img class="lkp" src="assets/img/ui/lock.webp" alt="" draggable="false"></span>';
+        '<span class="lk" aria-hidden="true"><b class="lkm"></b><img class="lkp" src="assets/img/ui/lock.webp" alt="" draggable="false"></span><span class="ha" aria-hidden="true"></span>';
       b.appendChild(e); shelves.push(e);
     }
     b.style.setProperty('--cw', G.cw + 'px');
@@ -403,6 +403,10 @@ window.View = (() => {
       const lt = e.querySelector('.lk'), lm = lt.querySelector('.lkm');
       if (lk >= 0 && +lm.dataset.c !== lk) { lm.dataset.c = lk; lm.innerHTML = bellImg(lk, 0); }
       if (!fresh && S.opened && S.opened.includes(i) && lk < 0) dropLock(e, lt);
+      // a hint that already picked the bells up (S.hm = [to, to]): a soft ring where the first bell will land
+      const to = S.hm && S.hm[0] === i && S.hm[1] === i && S.sel >= 0 && S.sel !== i && x.length < Logic.capOf(S.rules, i);
+      e.classList.toggle('to', !!to);
+      if (to) { const ha = e.querySelector('.ha'), p = at(s, x.length, G.cw, bx); ha.style.left = p.x - s.x + 'px'; ha.style.top = p.y - s.y + 'px'; }
       // 专用挂钩: jade hooks and a little tag at the foot of the cord with the one bell it takes
       const tg = e.querySelector('.tag');
       if (+tg.dataset.c !== only) { tg.dataset.c = only; tg.innerHTML = only >= 0 ? bellImg(only, 0) : ''; }

@@ -630,3 +630,10 @@ body.home .app{visibility:hidden}
 .tgold .tb.g img{filter:drop-shadow(0 0 6px #ffe08a)}
 .card.teachc .teach:has(.tgold){--cw:44px}
 @media (prefers-reduced-motion:reduce){.bell.take::after,.bell.taken::after,.shelf.gtake{animation:none}}
+/* hint target: a soft gold ring where the held bells will land (S.hm = [to, to]) */
+.shelf .ha{display:none}
+.shelf.to .ha{display:block;position:absolute;z-index:4;width:calc(var(--cw) * .86);aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;
+  border:max(1.5px,calc(var(--cw) * .07)) dashed #ffd24a;background:radial-gradient(circle,#ffe9a044 0,#ffe9a000 70%);box-shadow:0 0 calc(var(--cw) * .25) #ffd24a88;animation:hring 1.1s ease-in-out infinite}
+@keyframes hring{50%{scale:1.15;opacity:.65}}
+.shelf.box.to .ha{width:calc(var(--cw) * .7)}
+@media (prefers-reduced-motion:reduce){.shelf.to .ha{animation:none}}
