@@ -121,6 +121,8 @@ window.View = (() => {
   /* ---------- small art ---------- */
   const STAR = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l5.9 12.5 13.6 1.7-10 9.4 2.6 13.5L24 34.4l-12.1 6.7 2.6-13.5-10-9.4 13.6-1.7z"/></svg>';
   const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><use href="#coin"/></svg>';
+  const XICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const MAPICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5z"/><path d="M5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2"/><path d="M8 15c2-4 4 0 6-4" stroke-dasharray="2 2.5"/></svg>';
   const ADICON = '<svg viewBox="0 0 10 10" aria-label="看视频"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>';
   const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3"/></svg>';
   const LOCK = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
@@ -370,6 +372,9 @@ window.View = (() => {
     const knotted = new Set(); threads.forEach(th => { if (!th.dead) { knotted.add(th.a); knotted.add(th.b); } });
     let lift = 0;
     if (S.sel >= 0 && S.sh[S.sel] && S.sh[S.sel].length) lift = Logic.liftLen(S.sh[S.sel]);
+    // a busy board (lots of bells) keeps fewer moving layers: phones' compositors flash tiles when overloaded
+    const busy = S.sh.reduce((n, x) => n + x.length, 0) > 36;
+    document.body.classList.toggle('calm', busy);
     S.sh.forEach((x, i) => {
       const s = G.slots[i], e = shelves[i], d = isDone(x), top = x[x.length - 1], c = d ? x[0].c : -1;
       const only = Logic.onlyAt(S.rules, i), sl = Logic.sealLeft(S.sh, S.rules, i);
@@ -384,6 +389,7 @@ window.View = (() => {
       x.forEach((o, k) => {
         const el = els.get(o.id), p = at(s, k, G.cw);
         el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.setProperty('--k', k);
+        el.classList.toggle('still', busy && k < x.length - 1);
         el.classList.toggle('lift', i === S.sel && k >= x.length - lift);
         el.classList.toggle('lit', d);
         el.classList.toggle('sealed', !!sl);
@@ -419,9 +425,9 @@ window.View = (() => {
       flying.forEach(({ id, n: k, to }) => {
         const e = els.get(id), a = old.get(id), bb = { x: parseFloat(e.style.left), y: parseFloat(e.style.top) };
         e.getAnimations().forEach(x => x.cancel());
-        e.classList.add('fly');
+        clearTimeout(e._lay); e.classList.add('fly', 'lay');
         const an = e.animate(swing(a, bb, G.cw), { duration: DUR, delay: k * STAG, easing: EASE, fill: 'backwards' });
-        an.onfinish = () => { e.classList.remove('fly'); ring(e, 12); const o = to.o; pluck(to.i, o.c, 0, (undoing ? .4 : .7) + to.k * .08); };
+        an.onfinish = () => { e.classList.remove('fly'); e._lay = setTimeout(() => e.classList.remove('lay'), 1300); ring(e, 12); const o = to.o; pluck(to.i, o.c, 0, (undoing ? .4 : .7) + to.k * .08); };
         flightEnd = Math.max(flightEnd, now + DUR + k * STAG);
       });
       // anything else that moved (extra cord, screen change, an interrupted flight) glides to its new place
@@ -485,6 +491,12 @@ window.View = (() => {
   function coins(o) {
     purse(o.total, true);
     const c = $('card');
+    if (isOpen() && (c.classList.contains('goals') || c.classList.contains('journey'))) {
+      const at = c.querySelector('.gbtn:focus, .gbtn') || c.querySelector('h2');
+      if (at) coinBurst(at, o.gained);
+      [0, 2, 4].forEach((k, j) => tone(PENTA[k] * 2, .6, .04, [[1, 1], [2.7, .15]], 'sine', j * .07));
+      return;
+    }
     if (isOpen() && c.classList.contains('win')) { coinRow(c, o.total - o.gained, o.total, o.gained); return; }
     coinGain = { ...o, t: performance.now() };
   }
@@ -528,7 +540,7 @@ window.View = (() => {
     e.animate(k, { duration: 320 });
     if (lastS && lastS.sh[i]) lastS.sh[i].forEach(o => { const b = els.get(o.id); if (b) b.animate(k, { duration: 320 }); });
   }
-  if (window.ResizeObserver) new ResizeObserver(() => { if (lastS && G) { const b = $('board'); if (Math.abs(b.clientWidth - G.W) + Math.abs(b.clientHeight - G.H) > 2) { G = null; render(lastS, { tip: $('tip').textContent, isDone }); } } }).observe($('board'));
+  if (window.ResizeObserver) new ResizeObserver(() => { if (lastS && G) { const b = $('board'); if (Math.abs(b.clientWidth - G.W) > 2 || Math.abs(b.clientHeight - G.H) > 100) { G = null; render(lastS, { tip: $('tip').textContent, isDone }); } } }).observe($('board'));
 
   /* ---------- orders: three pre-ordered bell strings at a time ---------- */
   function buildQueue(S) {
@@ -1130,10 +1142,11 @@ window.View = (() => {
     }
     const left = lastS && lastS.dayLeft !== undefined ? lastS.dayLeft : (o.dayLeft !== undefined ? o.dayLeft : null);
     const dayLine = left === null ? '' : `<p class="small day">${left > 0 ? `今天还能免费玩 ${left} 个新关卡` : '今天的免费新关卡玩完了，玩过的关随时能重玩'}</p>`;
-    show(`<h2>选关</h2>${dayLine}<div class="lvs">${groups.join('')}</div><div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'levels');
+    show(`<h2>选关</h2>${$('bMap') ? `<button class="lvmap${marks0.map > 0 ? ' dot' : ''}" data-v="map">${MAPICON}游历图卷</button>` : ''}${dayLine}<div class="lvs">${groups.join('')}</div><div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'levels');
     // open at the chapter of the current level
     const cur = $('card').querySelector('.lv .cur'), box = $('card').querySelector('.lvs');
     if (cur && box) box.scrollTop = cur.closest('section').offsetTop - box.offsetTop - 4;
+    const lk = $('card').querySelector('.lvmap'); if (lk) lk.addEventListener('click', () => $('bMap').click());
   }
 
   /* ---------- album: every bell kind and background, collected or not ----------
@@ -1165,6 +1178,124 @@ window.View = (() => {
       cap.innerHTML = `<b>${t.z}</b>${t.s ? `<span>${t.s}</span>` : ''}`;
       voice(k, 0, .7);
     });
+  }
+
+  /* ---------- journey map (游历图卷): eleven stops on a painted hand-scroll, one per chapter ----------
+     o: {chapters: [{from, to, won, stars, chest: 'lock'|'ready'|'open', coins}], current, unlocked}.
+     A stop is the view's own button (no data-lv): it picks the stop and shows its line under the map, where
+     [data-lv="N"] plays it. A ready gift box is [data-act="chest"][data-ch="i"]; the game answers with chest(). */
+  const JPOS = [[23.4, 86.3], [74.2, 78.3], [22.4, 72.5], [79.2, 65.7], [21.0, 59.1], [79.4, 50.9], [22.3, 44.8], [75.3, 36.8], [22.5, 31.0], [77.5, 23.4], [26.4, 13.3]];
+  let jSel = -1, jLast = null, jBusy = 0, jWait = null, marks0 = { map: 0, goals: 0 };
+  function journey(o) {
+    if (performance.now() < jBusy) { jWait = o; return; }   // a box is still opening: redraw after it
+    const again = isOpen() && $('card').classList.contains('journey');
+    jLast = o;
+    const ch = o.chapters, unl = o.unlocked || 0;
+    const cur = Math.max(0, ch.findIndex(c => o.current >= c.from && o.current <= c.to));
+    if (!again || jSel < 0 || jSel >= ch.length) jSel = cur;
+    const open = i => i <= cur || ch[i].won > 0 || (unl && ch[i].from <= unl);
+    const stops = ch.map((c, i) => {
+      const p = JPOS[i]; if (!p) return '';
+      const st = !open(i) ? 'lock' : c.won >= c.to - c.from + 1 ? 'done' : 'on';
+      const name = SCENES[i] ? SCENES[i].z : '';
+      const n = c.to - c.from + 1, side = p[0] < 50 ? 1 : -1;
+      const box = c.chest === 'ready'
+        ? `<button class="jbox ready" data-act="chest" data-ch="${i}" style="left:${p[0] + side * 10.6}%;top:${p[1] - .6}%" aria-label="第${CHN[i]}章礼盒，可以打开"><img src="assets/img/chime/gift-closed.webp" alt=""></button>`
+        : `<i class="jbox ${c.chest === 'open' ? 'open' : 'lock'}" data-ch="${i}" style="left:${p[0] + side * 10.6}%;top:${p[1] - .6}%" aria-hidden="true"><img src="assets/img/chime/gift-${c.chest === 'open' ? 'open' : 'closed'}.webp" alt=""></i>`;
+      return `<button class="js ${st}${i === jSel ? ' sel' : ''}${i === cur ? ' cur' : ''}" data-c="${i}" style="left:${p[0]}%;top:${p[1]}%;--p:${Math.round(c.won / n * 100)}" aria-label="第${CHN[i]}章 ${name}${st === 'lock' ? '，未到' : `，过了 ${c.won} / ${n} 关，${c.stars} 颗星`}">
+        <img src="${SCN}thumb-${i}.webp" alt="">${st === 'lock' ? LOCK : st === 'done' ? '<i class="ok" aria-hidden="true"></i>' : ''}</button>${box}`;
+    }).join('');
+    const pc = JPOS[cur], me = pc ? `<i class="jme" style="left:${pc[0]}%;top:${pc[1]}%" aria-hidden="true">${bellImg(0, 0)}</i>` : '';
+    show(`<h2>游历图卷</h2><div class="jmap"><img class="jbg" src="assets/img/ui/map.webp" alt="">${stops}${me}</div>
+      <div class="jinfo" aria-live="polite"></div><button class="jx" data-act="close" aria-label="关闭">${XICON}</button>`, 'journey');
+    if (again) $('card').getAnimations().forEach(a => a.finish());
+    jInfo();
+    $('card').querySelector('.jmap').addEventListener('click', e => {
+      const b = e.target.closest('.js'); if (!b) return;
+      jSel = +b.dataset.c;
+      $('card').querySelectorAll('.js.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+      jInfo(); tone(PENTA[jSel % 5] * 2, .5, .04, [[1, 1], [2.7, .15]], 'sine');
+    });
+  }
+  function jInfo() {
+    const o = jLast, i = jSel, c = o && o.chapters[i], el = $('card').querySelector('.jinfo'); if (!c || !el) return;
+    const n = c.to - c.from + 1, cur = o.chapters.findIndex(x => o.current >= x.from && o.current <= x.to);
+    const unl = o.unlocked || 0, open = i <= Math.max(0, cur) || c.won > 0 || (unl && c.from <= unl);
+    const name = SCENES[i] ? SCENES[i].z : '';
+    // the level to play here: the one in progress, else the first not yet won, else the chapter's first
+    let lv = c.from;
+    if (o.current >= c.from && o.current <= c.to) lv = o.current;
+    else if (c.won < n) lv = Math.min(c.to, c.from + c.won, unl ? Math.max(c.from, unl) : 1e9);
+    const box = c.chest === 'open' ? '礼盒已打开' : c.chest === 'ready' ? `礼盒可以打开了 · ${COIN}${c.coins}` : `过完 ${n} 关开礼盒 · ${COIN}${c.coins}`;
+    el.innerHTML = `<div class="jt"><b>第${CHN[i]}章 · ${name}</b>
+      <small>${open ? `过了 ${c.won} / ${n} 关 · <span class="sv">★</span> ${c.stars} / ${n * 3}` : `第 ${c.from} 关开始`}</small><small>${box}</small></div>
+      ${open ? `<button class="pbtn" data-lv="${lv}">${lv === o.current ? '继续' : c.won >= n ? '重玩' : '去玩'}</button>` : `<span class="jlk">${LOCK}未到</span>`}`;
+    fit(el);
+  }
+  // o: {ch, coins, total}: a chapter's gift box opens on the map. Redraws wait until it has finished.
+  function chest(o) {
+    const c = $('card'), b = isOpen() && c.classList.contains('journey') && c.querySelector(`.jbox[data-ch="${o.ch}"]`);
+    purse(o.total, true);
+    [0, 2, 4, 5, 7].forEach((k, j) => tone(PENTA[k % 5] * (k > 4 ? 4 : 2), .7, .045, [[1, 1], [2.7, .15]], 'sine', j * .08));
+    if (window.Platform && Platform.vibrate) Platform.vibrate('light');
+    if (!b) { toast(`礼盒打开了：${o.coins} 铜钱`); return; }
+    jBusy = performance.now() + (reduce ? 700 : 1500);
+    b.classList.remove('ready'); b.classList.add('opening'); b.disabled = true;
+    b.innerHTML = `<img src="assets/img/chime/gift-open.webp" alt=""><img class="lid" src="assets/img/chime/gift-lid.webp" alt="">`;
+    coinBurst(b, o.coins);
+    setTimeout(() => { jBusy = 0; const w = jWait; jWait = null; if (w && isOpen() && $('card').classList.contains('journey')) journey(w); }, reduce ? 700 : 1500);
+  }
+  // coins spray out of el and "+N" floats up; fixed to the page so a redraw of the dialog doesn't cut it
+  function coinBurst(el, n) {
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 3;
+    const t = document.createElement('div'); t.className = 'cplus'; t.innerHTML = `${COIN}+${n}`;
+    t.style.left = x + 'px'; t.style.top = y + 'px'; document.body.appendChild(t);
+    setTimeout(() => t.remove(), 1400);
+    if (reduce) return;
+    for (let k = 0; k < 9; k++) {
+      const c = document.createElement('i'); c.className = 'cfly'; c.innerHTML = COIN;
+      c.style.left = x + 'px'; c.style.top = y + 'px'; document.body.appendChild(c);
+      const a = -Math.PI / 2 + (k - 4) * .32, d = 46 + Math.random() * 30;
+      c.animate([{ translate: '-50% -50%', scale: .4, opacity: 1 },
+        { translate: `calc(-50% + ${Math.cos(a) * d}px) calc(-50% + ${Math.sin(a) * d}px)`, scale: 1, opacity: 1, offset: .55 },
+        { translate: `calc(-50% + ${Math.cos(a) * d * 1.1}px) calc(-50% + ${Math.sin(a) * d + 40}px)`, scale: .8, opacity: 0 }],
+        { duration: 900 + k * 25, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => c.remove();
+    }
+  }
+
+  /* ---------- daily goals (每日小目标) ----------
+     o: {list: [{text, have, need, coins, done, got}], box: {coins, ready, got}, canDouble}.
+     Claims are [data-act="goal"][data-g="i"], [data-act="goalBox"], [data-act="goalDouble"] (video). */
+  let gLast = null;
+  function goals(o) {
+    const again = isOpen() && $('card').classList.contains('goals');
+    gLast = o;
+    const rows = o.list.map((g, i) => {
+      const have = Math.min(g.have, g.need), pct = Math.round(have / g.need * 100);
+      const right = g.got ? `<span class="gok">已领</span>`
+        : g.done ? `<button class="gbtn" data-act="goal" data-g="${i}" aria-label="领取 ${g.coins} 铜钱">领${COIN}${g.coins}</button>`
+        : `<span class="gc">${COIN}${g.coins}</span>`;
+      return `<li class="${g.done ? 'done' : ''}${g.got ? ' got' : ''}"><div class="gt"><b>${g.text}</b>
+        <span class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></span><small>${have} / ${g.need}</small></div>${right}</li>`;
+    }).join('');
+    const b = o.box || {}, nGot = o.list.filter(g => g.got).length;
+    const boxAct = b.got ? (o.canDouble ? `<button class="gbtn" data-act="goalDouble" aria-label="看段视频，再得 ${b.coins} 铜钱">${ADICON}翻倍</button>` : `<span class="gok">明天再来</span>`)
+      : b.ready ? `<button class="gbtn" data-act="goalBox">开礼盒</button>` : `<span class="gc">${nGot} / ${o.list.length}</span>`;
+    const boxT = b.got ? '礼盒已打开' : b.ready ? '今日礼盒到啦' : '三个都领完，开礼盒';
+    const boxS = b.got ? (o.canDouble ? `看视频再得${COIN}${b.coins}` : `得到${COIN}${b.coins}`) : `${COIN}${b.coins}`;
+    show(`<h2>今日小目标</h2><p class="small">每天零点换一组新目标</p><ul class="gl">${rows}</ul>
+      <div class="gbox${b.ready && !b.got ? ' ready' : ''}${b.got ? ' got' : ''}"><img src="assets/img/chime/gift-${b.got ? 'open' : 'closed'}.webp" alt="">
+        <div class="gt"><b>${boxT}</b><small>${boxS}</small></div>${boxAct}</div>
+      <div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'goals');
+    const c = $('card');
+    if (again) c.getAnimations().forEach(a => a.finish());
+    const f = c.querySelector('.gbtn'); if (f) f.focus({ preventScroll: true });
+  }
+  // o: {map, goals}: how many things wait to be claimed; a red dot on their buttons
+  function marks(o) {
+    marks0 = { map: o.map || 0, goals: o.goals || 0 };
+    [['bGoals', 'goals'], ['sGoals', 'goals'], ['sMap', 'map']].forEach(([id, k]) => { const e = $(id); if (e) e.classList.toggle('dot', marks0[k] > 0); });
+    const lk = isOpen() && $('card').querySelector('.lvmap'); if (lk) lk.classList.toggle('dot', marks0.map > 0);
   }
 
   /* ---------- "收进图鉴": a small banner when a bell kind or a background is collected ---------- */
@@ -1229,7 +1360,14 @@ window.View = (() => {
   function petalsBg() {
     const cv = $('petals'); if (!cv || reduce) return;
     const g = cv.getContext('2d'); let W = 0, H = 0, dpr = 1, last = 0, t = 0;
-    const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; };
+    // the canvas keeps the tallest height seen at this width, so browser bars sliding in and out never clear it
+    const size = () => {
+      const w = innerWidth, h = innerHeight;
+      if (w === W && h <= H) return;
+      if (w !== W) H = 0;
+      dpr = Math.min(2, devicePixelRatio || 1); W = w; H = Math.max(H, h);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+    };
     size(); addEventListener('resize', size);
     const R = Math.random, P = [];
     const COUNT = { dusk: 16, peach: 20, firefly: 22, maple: 14, snow: 46, lantern: 26, gold: 20, peony: 16, ginkgo: 14, catkin: 26, ember: 22 };
@@ -1314,6 +1452,8 @@ window.View = (() => {
   $('sLevels').addEventListener('click', () => { closeStart(); $('bLevels').click(); });
   $('bHome').addEventListener('click', openStart);
   $('sAlbum').addEventListener('click', () => { closeStart(); $('bAlbum').click(); });
+  if ($('sMap')) $('sMap').addEventListener('click', () => { closeStart(); $('bMap').click(); });
+  if ($('sGoals')) $('sGoals').addEventListener('click', () => { closeStart(); $('bGoals').click(); });
 
-  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link'], reduce, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
+  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link'], reduce, journey, chest, goals, marks, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
 })();

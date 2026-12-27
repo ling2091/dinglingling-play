@@ -24,12 +24,17 @@ window.Logic = (() => {
   const onlyAt = (R, i) => (R && R.only && R.only[i] != null && R.only[i] >= 0 ? R.only[i] : -1);
   const doneCount = sh => sh.reduce((t, x) => t + (full(x) ? 1 : 0), 0);
   const sealedNow = (R, i, done) => sealAt(R, i) > done;
-  // Seeds the rules of a level from its config: s = seal count on one filled cord, k = hooks among the empty cords,
-  // l = red threads, each tying two buried bells (not on top) on two different filled cords (not the sealed one).
+  // Seeds the rules of a level from its config: s = seal count on one filled cord, or a list of counts, one per sealed
+  // cord (s: [1, 3] = two sealed cords, opening after 1 and 3 served cords); k = hooks among the empty cords;
+  // l = red threads, each tying two buried bells (not on top) on two different filled cords (not a sealed one).
   function rulesFor(cfg, seed) {
     if (!cfg.s && !cfg.k && !cfg.l) return null;
     const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e, R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [] };
-    if (cfg.s) R.seal[Math.floor(r() * cfg.n)] = cfg.s;
+    for (const N of [].concat(cfg.s || [])) {             // a single number draws exactly as before
+      let i = Math.floor(r() * cfg.n);
+      while (R.seal[i]) i = Math.floor(r() * cfg.n);
+      R.seal[i] = N;
+    }
     const colors = [...Array(cfg.n).keys()];
     for (let k = 0; k < Math.min(cfg.k || 0, cfg.e); k++) R.only[cfg.n + k] = colors.splice(Math.floor(r() * colors.length), 1)[0];
     const pairs = new Set(), used = new Set();
@@ -270,6 +275,84 @@ window.Logic = (() => {
     if (d.ticket === L) d.ticket = 0;
   }
   function ticket(prog, L, day) { dayOf(prog, day).ticket = L; }
+  // Journey map (游历图卷): one stop per chapter. Its gift box is ready once every level of the chapter is won, and
+  // opens once. Coins stay scarce (the user: coins came too easily), so a box pays about 4 first-time 3-star wins.
+  const JOURNEY = { coins: ch => (ch < 6 ? 40 : 60) };
+  function journey(prog, levels) {
+    const out = [], chests = prog.chests || [];
+    for (let ch = 0; ch * PER_CHAPTER < levels.length; ch++) {
+      const from = ch * PER_CHAPTER + 1, to = Math.min(levels.length, from + PER_CHAPTER - 1);
+      let won = 0, stars = 0;
+      for (let L = from; L <= to; L++) if (prog.stars[L] > 0) { won++; stars += prog.stars[L]; }
+      out.push({ from, to, won, stars, chest: chests.includes(ch) ? 'open' : won === to - from + 1 ? 'ready' : 'lock', coins: JOURNEY.coins(ch) });
+    }
+    return out;
+  }
+  // Opens chapter ch's box if it is ready: adds its coins and returns them (0 = not ready or already open).
+  function openChest(prog, levels, ch) {
+    const c = journey(prog, levels)[ch];
+    if (!c || c.chest !== 'ready') return 0;
+    prog.chests = (prog.chests || []).concat(ch); prog.coins += c.coins;
+    return c.coins;
+  }
+
+  // Daily goals (每日小目标): 3 goals a local day (same day as the daily limit), drawn from POOL by the day number
+  // and kept in the save, so they don't change during the day. Each claimed goal pays `each`; once all 3 are claimed,
+  // a box pays `box`, and a video can pay it once more. Kinds the game reports (goalEvent):
+  //   serve = a cord served; win = any win (replays count); three = a 3-star win; nohint = a win without hints;
+  //   tight = a win in at most best + 3 moves (only levels whose shortest solution is known).
+  const GOALS = {
+    each: 5, box: 15,
+    pool: [
+      { kind: 'serve', need: 12, text: '送出 12 串风铃' }, { kind: 'serve', need: 20, text: '送出 20 串风铃' },
+      { kind: 'win', need: 3, text: '通关 3 关' }, { kind: 'win', need: 5, text: '通关 5 关' },
+      { kind: 'three', need: 2, text: '2 关拿到三星' }, { kind: 'nohint', need: 1, text: '不用提示通关 1 关' },
+      { kind: 'tight', need: 1, text: '用不超过最少步数 +3 步通关 1 关' }
+    ]
+  };
+  // Today's goals, drawn on the first call of the day: 3 different kinds.
+  function goalsOf(prog, day) {
+    if (prog.goals && prog.goals.day === day) return prog.goals;
+    const r = rng((day * 7919 + 13) | 0), ids = [], kinds = new Set();
+    while (ids.length < 3) {
+      const i = Math.floor(r() * GOALS.pool.length);
+      if (kinds.has(GOALS.pool[i].kind)) continue;
+      kinds.add(GOALS.pool[i].kind); ids.push(i);
+    }
+    return (prog.goals = { day, ids, have: [0, 0, 0], got: [false, false, false], box: 0 });   // box: 0 shut, 1 open, 2 doubled
+  }
+  // The game reports what happened; every goal of that kind moves on (up to its need).
+  function goalEvent(prog, day, kind, n = 1) {
+    const g = goalsOf(prog, day);
+    g.ids.forEach((id, i) => { const p = GOALS.pool[id]; if (p.kind === kind) g.have[i] = Math.min(p.need, g.have[i] + n); });
+  }
+  function goalsView(prog, day) {
+    const g = goalsOf(prog, day);
+    const list = g.ids.map((id, i) => { const p = GOALS.pool[id]; return { text: p.text, have: g.have[i], need: p.need, coins: GOALS.each, done: g.have[i] >= p.need, got: g.got[i] }; });
+    return { list, box: { coins: GOALS.box, ready: g.got.every(Boolean) && g.box === 0, got: g.box > 0 }, canDouble: g.box === 1 };
+  }
+  // Claims goal i / opens the box / doubles the box: adds the coins and returns them (0 = not possible now).
+  function claimGoal(prog, day, i) {
+    const g = goalsOf(prog, day), p = GOALS.pool[g.ids[i]];
+    if (!p || g.got[i] || g.have[i] < p.need) return 0;
+    g.got[i] = true; prog.coins += GOALS.each; return GOALS.each;
+  }
+  function openGoalBox(prog, day) {
+    const g = goalsOf(prog, day);
+    if (!g.got.every(Boolean) || g.box !== 0) return 0;
+    g.box = 1; prog.coins += GOALS.box; return GOALS.box;
+  }
+  function doubleGoalBox(prog, day) {
+    const g = goalsOf(prog, day);
+    if (g.box !== 1) return 0;
+    g.box = 2; prog.coins += GOALS.box; return GOALS.box;
+  }
+  // Things ready to claim, for the red dots on the map and goals buttons.
+  function marks(prog, levels, day) {
+    const v = goalsView(prog, day);
+    return { map: journey(prog, levels).filter(c => c.chest === 'ready').length, goals: v.list.filter(x => x.done && !x.got).length + (v.box.ready ? 1 : 0) };
+  }
+
   // Coins for a win: by stars the first time a level is won, a small amount for winning it again.
   const winCoins = (stars, firstWin) => (firstWin ? COINS.win[stars] || 0 : COINS.replay);
   // Takes n coins if the player has them. Returns true if paid.
@@ -277,7 +360,8 @@ window.Logic = (() => {
 
   // Player progress, saved as-is under 'teashop.v1':
   //   {unlocked, stars: {L: 1-3}, last, mute, got: {bells: [kind], scenes: [chapter]}, scene: 'auto' | chapter,
-  //    first: day, coins, taught: ['seal' | 'hook' | 'link']}
+  //    first: day, coins, taught: ['seal' | 'hook' | 'link'], daily: {day, wins, ticket}, chests: [chapter],
+  //    goals: {day, ids: [3 pool indexes], have: [3], got: [3 booleans], box: 0 | 1 | 2} (or null: drawn when needed)}
   // Older saves have no got / scene / first: rebuild them so the album matches what the player has done.
   function fixProgress(p, levels, chapters, kinds = Infinity, today = 0) {
     const o = Object.assign({ unlocked: 1, stars: {}, last: 1, mute: false }, p && typeof p === 'object' && !Array.isArray(p) ? p : {});
@@ -302,6 +386,11 @@ window.Logic = (() => {
     if (!(Number.isInteger(o.coins) && o.coins >= 0)) o.coins = COINS.start + Object.values(o.stars).reduce((t, v) => t + winCoins(v, true), 0);
     const d = o.daily;
     if (!d || typeof d !== 'object' || !Number.isInteger(d.day) || !Number.isInteger(d.wins) || d.wins < 0 || !Number.isInteger(d.ticket)) o.daily = { day: today, wins: 0, ticket: 0 };
+    const chs = Math.ceil(levels.length / PER_CHAPTER);
+    o.chests = Array.isArray(o.chests) ? [...new Set(o.chests.filter(c => Number.isInteger(c) && c >= 0 && c < chs))] : [];
+    const g = o.goals, n3 = (a, f) => Array.isArray(a) && a.length === 3 && a.every(f);
+    if (!(g && typeof g === 'object' && Number.isInteger(g.day) && n3(g.ids, i => Number.isInteger(i) && i >= 0 && i < GOALS.pool.length)
+      && n3(g.have, v => Number.isInteger(v) && v >= 0) && n3(g.got, v => typeof v === 'boolean') && [0, 1, 2].includes(g.box))) o.goals = null;
     return o;
   }
   // Adds item id to the album list ('bells' | 'scenes'). Returns true if it is new.
@@ -394,5 +483,6 @@ window.Logic = (() => {
 
   return { CAP, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
     PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend, DAILY, dayOf, canPlay, dayLeft, noteWin, ticket,
+    JOURNEY, journey, openChest, GOALS, goalsOf, goalEvent, goalsView, claimGoal, openGoalBox, doubleGoalBox, marks,
     served, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
 })();

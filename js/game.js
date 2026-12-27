@@ -31,7 +31,9 @@ const ads = { wins: 0, lastInter: 0, lastRewarded: 0, boot: Date.now() };
 /* ---------- state helpers ---------- */
 const done = Lg.served;
 // S.coins (purse) and S.restartCost are mirrored into S so the view can show them.
-const draw = () => { S.coins = prog.coins; S.restartCost = Lg.COINS.restart; S.dayLeft = Lg.dayLeft(prog, today()); V.render(S, { tip: LEVELS[S.L - 1].tip, isDone: done }); };
+const draw = () => { S.coins = prog.coins; S.restartCost = Lg.COINS.restart; S.dayLeft = Lg.dayLeft(prog, today()); V.render(S, { tip: LEVELS[S.L - 1].tip, isDone: done }); marks(); };
+// Red dots on the map and goals buttons: how many boxes / goals are ready to claim.
+const marks = () => { if (typeof V.marks === 'function') V.marks(Lg.marks(prog, LEVELS, today())); };
 const track = (event, data = {}) => P.track(event, S ? { level: S.L, ...data } : data);
 // S.ch = chapter (0-based), S.scene = background the view shows (chapter's own, or the one picked in the album).
 const setScene = () => { S.ch = Lg.chapterOf(S.L); S.scene = Lg.sceneFor(prog, S.L); };
@@ -120,6 +122,7 @@ function tap(i) {
   if (S.loose && S.loose.length) V.toast('红线松开了！');
   if (done(S.sh[i])) {
     const c = S.sh[i][0].c; V.sfx('serve'); V.served(c); unlock('bells', c);
+    Lg.goalEvent(prog, today(), 'serve'); saveProg(); marks();
     // a seal that just opened: its count reached the served cords
     if (S.rules && S.rules.seal.some((N, k) => N > 0 && N === Lg.servedCount(S.sh))) sealToast(0);
   } else V.sfx('move');
@@ -160,6 +163,11 @@ function win() {
   const stars = S.usedExtra ? 1 : S.usedHint ? 2 : 3, help = S.usedExtra ? 'extra' : S.usedHint ? 'hint' : null;
   S.earned = Lg.winCoins(stars, !prog.stars[S.L]);
   Lg.noteWin(prog, S.L, !prog.stars[S.L], today());
+  const best = LEVELS[S.L - 1].best, day = today();
+  Lg.goalEvent(prog, day, 'win');
+  if (stars === 3) Lg.goalEvent(prog, day, 'three');
+  if (!S.usedHint) Lg.goalEvent(prog, day, 'nohint');
+  if (best && S.moves <= best + 3) Lg.goalEvent(prog, day, 'tight');
   prog.coins += S.earned;
   prog.stars[S.L] = Math.max(prog.stars[S.L] || 0, stars);
   prog.unlocked = Math.min(LEVELS.length, Math.max(prog.unlocked, S.L + 1));
@@ -333,6 +341,46 @@ function album() {
   });
   track('album_open', { bells: prog.got.bells.length, scenes: prog.got.scenes.length });
 }
+/* ---------- journey map (游历图卷) and daily goals (每日小目标) ----------
+   V.journey({chapters: [{from, to, won, stars, chest: 'lock' | 'ready' | 'open', coins}], current}); a stop sends
+   [data-lv="N"], a ready box [data-act="chest"][data-ch="i"]. V.goals({list: [{text, have, need, coins, done, got}],
+   box: {coins, ready, got}, canDouble}); [data-act="goal"][data-g="i"], [data-act="goalBox"], [data-act="goalDouble"]. */
+function journeyMap(again) {
+  if (typeof V.journey !== 'function') return;
+  V.journey({ chapters: Lg.journey(prog, LEVELS), current: S ? S.L : prog.last });
+  if (!again) track('map_open', { chests: (prog.chests || []).length });
+}
+function chest(ch) {
+  const coins = Lg.openChest(prog, LEVELS, ch);
+  if (!coins) return;
+  saveProg();
+  track('chest_open', { chapter: ch + 1, coins });
+  track('coins_earn', { amount: coins, why: 'chest', total: prog.coins });
+  if (S) draw(); else marks();
+  if (typeof V.chest === 'function') V.chest({ ch, coins, total: prog.coins });
+  else if (typeof V.coins === 'function') V.coins({ gained: coins, total: prog.coins, why: 'chest' });
+  journeyMap(true);
+}
+function goals(again) {
+  if (typeof V.goals !== 'function') return;
+  V.goals(Lg.goalsView(prog, today()));
+  if (!again) track('goals_open', { claimed: Lg.goalsOf(prog, today()).got.filter(Boolean).length });
+}
+// Pays a goal reward, shows it and redraws the goals list.
+function goalPaid(coins, why) {
+  if (!coins) return;
+  saveProg();
+  track('coins_earn', { amount: coins, why, total: prog.coins });
+  if (S) draw(); else marks();
+  if (typeof V.coins === 'function') V.coins({ gained: coins, total: prog.coins, why: 'goal' });
+  else V.toast(`铜钱 +${coins}`);
+  goals(true);
+}
+function goalDouble() {
+  if (!S || Lg.goalsOf(prog, today()).box !== 1) return;
+  ad('礼盒翻倍', 'goalDouble', () => goalPaid(Lg.doubleGoalBox(prog, today()), 'goalDouble'), S.won,
+    () => { if (typeof V.goals === 'function' && !V.isOpen()) goals(true); });   // the web placeholder ad closed the list
+}
 function pickScene(v) {
   const id = v === 'auto' ? 'auto' : +v;
   if (id !== 'auto' && !prog.got.scenes.includes(id)) return;
@@ -351,6 +399,8 @@ on('tShelf', extra);
 on('tRestart', () => restart('button'));
 on('bLevels', levels);
 on('bAlbum', album);
+on('bMap', () => journeyMap());
+on('bGoals', () => goals());
 on('bSound', () => { prog.mute = !prog.mute; saveProg(); V.setMuted(prog.mute); V.wake(); });
 on('modal', e => { if (e.target === $('modal')) closeModal(); });
 on('card', e => {
@@ -362,7 +412,11 @@ on('card', e => {
     return;
   }
   const sc = e.target.closest('[data-scene]'); if (sc) { pickScene(sc.dataset.scene); return; }
-  const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
+  const el = e.target.closest('[data-act]'), a = el && el.dataset.act; if (!a) return;
+  if (a === 'chest') return chest(+el.dataset.ch);   // these keep their dialog open
+  if (a === 'goal') return goalPaid(Lg.claimGoal(prog, today(), +el.dataset.g), 'goal');
+  if (a === 'goalBox') return goalPaid(Lg.openGoalBox(prog, today()), 'goalBox');
+  if (a === 'goalDouble') return goalDouble();
   if (a === 'share') { share(); return; }            // keeps the dialog open
   if (a === 'double') { double(); return; }          // keeps the dialog open
   if (a === 'payCoins' || a === 'payAd') { V.hide(); return payWith(a === 'payAd' ? 'ad' : 'coins'); }
