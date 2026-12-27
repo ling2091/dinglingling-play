@@ -14,10 +14,10 @@ const KINDS = (V.TEAS && V.TEAS.length) || 8;          // bell kinds the view ca
 const FREE = { undo: 1, hint: 1 };                     // free uses per level; after that, a rewarded ad
 // If an ad fails to load (no fill, network), grant the booster anyway so a player is never stuck behind an ad.
 const AD_ERROR_GRANTS = true;
-// Interstitials: only when leaving a win, never on levels 1-5, at most every 2nd win, with gaps after
-// launch, after the last interstitial and after a rewarded video. Every ad stays optional: no energy, no timers.
-// Gaps cover Douyin's rules (30 s after launch, 60 s between, 60 s after rewarded); TapTap recommends 3 minutes.
-const INTER = { fromLevel: 6, everyWins: 2, afterLaunchMs: 60000, gapMs: P.name === 'taptap' ? 180000 : 90000, afterRewardedMs: 60000 };
+// Interstitials: only when leaving a win, never on levels 1-5, at most every 5th win (the user: a forced video
+// after every level makes players quit), with gaps after launch, after the last interstitial and after a rewarded
+// video. Gaps cover Douyin's rules (30 s after launch, 60 s between, 60 s after rewarded); TapTap recommends 3 min.
+const INTER = { fromLevel: 6, everyWins: 5, afterLaunchMs: 60000, gapMs: 180000, afterRewardedMs: 60000 };
 
 // Time limits for the searches that run on a tap, so big boards never freeze a frame for long on a slow phone.
 const LIMIT_MS = { dead: 60, rescue: 80, hint: 120 };
@@ -31,7 +31,7 @@ const ads = { wins: 0, lastInter: 0, lastRewarded: 0, boot: Date.now() };
 /* ---------- state helpers ---------- */
 const done = Lg.served;
 // S.coins (purse) and S.restartCost are mirrored into S so the view can show them.
-const draw = () => { S.coins = prog.coins; S.restartCost = Lg.COINS.restart; V.render(S, { tip: LEVELS[S.L - 1].tip, isDone: done }); };
+const draw = () => { S.coins = prog.coins; S.restartCost = Lg.COINS.restart; S.dayLeft = Lg.dayLeft(prog, today()); V.render(S, { tip: LEVELS[S.L - 1].tip, isDone: done }); };
 const track = (event, data = {}) => P.track(event, S ? { level: S.L, ...data } : data);
 // S.ch = chapter (0-based), S.scene = background the view shows (chapter's own, or the one picked in the album).
 const setScene = () => { S.ch = Lg.chapterOf(S.L); S.scene = Lg.sceneFor(prog, S.L); };
@@ -159,6 +159,7 @@ function win() {
   S.won = true;
   const stars = S.usedExtra ? 1 : S.usedHint ? 2 : 3, help = S.usedExtra ? 'extra' : S.usedHint ? 'hint' : null;
   S.earned = Lg.winCoins(stars, !prog.stars[S.L]);
+  Lg.noteWin(prog, S.L, !prog.stars[S.L], today());
   prog.coins += S.earned;
   prog.stars[S.L] = Math.max(prog.stars[S.L] || 0, stars);
   prog.unlocked = Math.min(LEVELS.length, Math.max(prog.unlocked, S.L + 1));
@@ -236,10 +237,57 @@ function ad(what, booster, grant, afterWin = false, after = null) {
   }
 }
 function closeModal() { V.hide(); P.cancelAd(); P.cancelInterstitial(); }
+// Starting a level from level select or "next": a new level past today's free 10 (Logic.DAILY) needs 100 coins or
+// a rewarded video first (V.daily). A view without V.daily goes straight to the video.
+let dayPending = null;
+function play(L, how) {
+  if (Lg.canPlay(prog, L, today())) return newGame(L, how);
+  const cost = Lg.DAILY.coins;
+  dayPending = { L, how };
+  track('daily_limit', { level: L, coins: prog.coins });
+  if (typeof V.daily === 'function') V.daily({ level: L, limit: Lg.DAILY.free, cost, coins: prog.coins, enough: prog.coins >= cost });
+  else dayPay('ad');
+}
+function dayPay(how) {
+  const p = dayPending; dayPending = null;
+  if (!p) return;
+  const open = via => { Lg.ticket(prog, p.L, today()); saveProg(); track('daily_unlock', { level: p.L, via }); newGame(p.L, p.how); };
+  if (how === 'coins') {
+    if (!Lg.spend(prog, Lg.DAILY.coins)) { V.toast('铜钱不够，可以看视频。'); return; }
+    track('coins_spend', { amount: Lg.DAILY.coins, why: 'daily', total: prog.coins });
+    return open('coins');
+  }
+  if (P.adShowing()) return;
+  P.rewardedAd('多玩一关').then(r => {
+    if (r === 'reward' || r === 'closed') ads.lastRewarded = Date.now();
+    if (r === 'reward') open('ad');
+    else if (r === 'error') {
+      if (AD_ERROR_GRANTS) { open('ad_error'); V.toast('暂时没有可播放的视频，这次本店送你。'); }
+      else V.toast('暂时没有可播放的视频，请稍后再试。');
+    }
+  });
+}
+// A booster after the free ones: the player picks a video or coins (Logic.COINS.buy) in V.pay. A view without
+// V.pay (older UI) goes straight to the video.
+let pending = null;
+function boost(what, booster, grant) {
+  const cost = Lg.COINS.buy[booster];
+  if (typeof V.pay !== 'function') return ad(what, booster, grant);
+  pending = { what, booster, grant, cost, L: S.L };
+  V.pay({ what, booster, cost, coins: prog.coins, enough: prog.coins >= cost });
+}
+function payWith(how) {
+  const p = pending; pending = null;
+  if (!p || !S || S.L !== p.L || S.won) return;
+  if (how === 'ad') return ad(p.what, p.booster, p.grant);
+  if (!Lg.spend(prog, p.cost)) { V.toast('铜钱不够，可以看视频。'); return; }
+  saveProg(); track('booster_use', { booster: p.booster, via: 'coins', cost: p.cost });
+  track('coins_spend', { amount: p.cost, why: p.booster, total: prog.coins }); p.grant(); draw();
+}
 function undo() {
   if (!S.hist.length || S.won) return;
   const go = () => { if (Lg.undo(S)) { S.sel = -1; S.hm = null; deadCheck(); S.doomed = false; draw(); } };
-  if (S.undo > 0) { S.undo--; track('booster_use', { booster: 'undo', via: 'free' }); go(); } else ad('多一次撤销', 'undo', go);
+  if (S.undo > 0) { S.undo--; track('booster_use', { booster: 'undo', via: 'free' }); go(); } else boost('多一次撤销', 'undo', go);
 }
 // The hint: a move a player would call good, that keeps the level winnable and never leads back to a position
 // already played on this level (so pressing hint again and again moves forward).
@@ -257,16 +305,16 @@ function hint() {
     S.usedHint = true; S.sel = -1; S.hm = q; draw();
     clearTimeout(hintTimer); hintTimer = setTimeout(() => { S.hm = null; draw(); }, 4000);
   };
-  if (S.hint > 0) { S.hint--; track('booster_use', { booster: 'hint', via: 'free' }); go(); } else ad('一次提示', 'hint', go);
+  if (S.hint > 0) { S.hint--; track('booster_use', { booster: 'hint', via: 'free' }); go(); } else boost('一次提示', 'hint', go);
 }
 function extra() {
   if (S.extra || S.won) return;
-  ad('一根空挂绳', 'extra', () => {
+  boost('一根空挂绳', 'extra', () => {
     if (!Lg.addShelf(S)) return;
     S.usedExtra = true; deadCheck(); draw(); V.toast('加了一根空挂绳');
   });
 }
-function levels() { V.levels({ count: LEVELS.length, unlocked: prog.unlocked, stars: prog.stars, current: S && S.L, per: Lg.PER_CHAPTER }); }
+function levels() { V.levels({ count: LEVELS.length, unlocked: prog.unlocked, stars: prog.stars, current: S && S.L, per: Lg.PER_CHAPTER, dayLeft: Lg.dayLeft(prog, today()) }); }
 function share() {
   track('share', { from: S && S.won ? 'win' : 'other' });
   P.share({ query: 'from=share&lv=' + (S ? S.L : 1) }).then(ok => { if (!ok && P.name === 'web') V.toast('这个浏览器不支持分享。'); });
@@ -310,16 +358,18 @@ on('card', e => {
   if (lv) {
     closeModal();
     // picking the level in progress again is a restart (so it costs the same)
-    if (S && +lv.dataset.lv === S.L && !S.won && S.moves) restart('select'); else newGame(+lv.dataset.lv, 'select');
+    if (S && +lv.dataset.lv === S.L && !S.won && S.moves) restart('select'); else play(+lv.dataset.lv, 'select');
     return;
   }
   const sc = e.target.closest('[data-scene]'); if (sc) { pickScene(sc.dataset.scene); return; }
   const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
   if (a === 'share') { share(); return; }            // keeps the dialog open
   if (a === 'double') { double(); return; }          // keeps the dialog open
+  if (a === 'payCoins' || a === 'payAd') { V.hide(); return payWith(a === 'payAd' ? 'ad' : 'coins'); }
+  if (a === 'dayCoins' || a === 'dayAd') { V.hide(); return dayPay(a === 'dayAd' ? 'ad' : 'coins'); }
   closeModal();
   if (a === 'album') return album();
-  if (a === 'next') return afterWin(() => newGame(Math.min(LEVELS.length, S.L + 1), 'next'));
+  if (a === 'next') return afterWin(() => play(Math.min(LEVELS.length, S.L + 1), 'next'));
   if (a === 'replay') return afterWin(() => newGame(S.L, 'replay'));
   if (a === 'restart') return restart('stuck');
   if (a === 'extra') return extra();                   // stuck dialog: add a cord (video)

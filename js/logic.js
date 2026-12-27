@@ -251,7 +251,25 @@ window.Logic = (() => {
   }
 
   /* Copper coins (铜钱): earned by winning, spent on restarting a level. */
-  const COINS = { win: { 3: 30, 2: 20, 1: 10 }, replay: 5, start: 30, restart: 10 };
+  // Coins are scarce on purpose: a first-time 3-star win pays 10, so a restart (20) or a booster bought with coins
+  // (hint 30, undo 20, extra cord 60) costs a few levels' worth. The rewarded video stays the main way to get boosters.
+  const COINS = { win: { 3: 10, 2: 6, 1: 3 }, replay: 1, start: 30, restart: 20, buy: { hint: 30, undo: 20, extra: 60 } };
+  // Daily limit: 10 new levels (won for the first time) a day; after that each new level costs 100 coins or one
+  // rewarded video, paid when starting it (a ticket for that level, kept until it is won). Won levels can always be
+  // replayed. prog.daily = {day, wins, ticket}; day = the local day number, reset when it changes.
+  const DAILY = { free: 10, coins: 100 };
+  function dayOf(prog, day) {
+    if (!prog.daily || prog.daily.day !== day) prog.daily = { day, wins: 0, ticket: 0 };
+    return prog.daily;
+  }
+  const canPlay = (prog, L, day) => !!prog.stars[L] || dayOf(prog, day).wins < DAILY.free || prog.daily.ticket === L;
+  const dayLeft = (prog, day) => Math.max(0, DAILY.free - dayOf(prog, day).wins);
+  function noteWin(prog, L, firstWin, day) {
+    const d = dayOf(prog, day);
+    if (firstWin) d.wins++;
+    if (d.ticket === L) d.ticket = 0;
+  }
+  function ticket(prog, L, day) { dayOf(prog, day).ticket = L; }
   // Coins for a win: by stars the first time a level is won, a small amount for winning it again.
   const winCoins = (stars, firstWin) => (firstWin ? COINS.win[stars] || 0 : COINS.replay);
   // Takes n coins if the player has them. Returns true if paid.
@@ -282,6 +300,8 @@ window.Logic = (() => {
     if (!Array.isArray(o.taught) || !o.taught.every(t => typeof t === 'string')) o.taught = [];
     // Saves from before coins: the starting purse plus what their won levels would have paid.
     if (!(Number.isInteger(o.coins) && o.coins >= 0)) o.coins = COINS.start + Object.values(o.stars).reduce((t, v) => t + winCoins(v, true), 0);
+    const d = o.daily;
+    if (!d || typeof d !== 'object' || !Number.isInteger(d.day) || !Number.isInteger(d.wins) || d.wins < 0 || !Number.isInteger(d.ticket)) o.daily = { day: today, wins: 0, ticket: 0 };
     return o;
   }
   // Adds item id to the album list ('bells' | 'scenes'). Returns true if it is new.
@@ -373,6 +393,6 @@ window.Logic = (() => {
   }
 
   return { CAP, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
-    PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend,
+    PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend, DAILY, dayOf, canPlay, dayLeft, noteWin, ticket,
     served, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
 })();

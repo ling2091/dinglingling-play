@@ -264,6 +264,10 @@ header{position:relative;z-index:2;padding:calc(10px + env(safe-area-inset-top))
 .pbtn .t{--fs:36cqh;--ls:.04em}
 .pbtn.alt{background-image:url(../assets/img/ui/btn-s2.webp);color:#8a3a3a;text-shadow:none}
 .pbtn:active{translate:0 2px;scale:.98}
+.pbtn:disabled{filter:grayscale(.7) opacity(.55);cursor:default}
+.pbtn:disabled:active{translate:none;scale:none}
+/* pay dialog: a quiet "no thanks" under the two choices */
+.card .lnk{display:block;margin:12px auto 0;padding:6px 14px;border:0;background:none;color:#8a6a55;font:400 14px/1 "ZCOOL KuaiLe","PingFang SC",sans-serif;text-decoration:underline;text-underline-offset:3px}
 .card.win{padding-top:70px;margin-top:60px}
 .card.win h2{margin-top:0}
 .cele{position:absolute;left:50%;top:-64px;translate:-50% 0;width:120px}
@@ -463,3 +467,5 @@ body.home .app{visibility:hidden}
 .cost svg{width:16px;height:16px;flex:none}
 .cost svg:not(.coin){width:11px;height:11px;color:#2a6fd6}
 .steps .nw{white-space:nowrap}
+/* level select: how many new levels are still free today */
+.card .small.day{margin:-4px 0 8px;text-align:center}

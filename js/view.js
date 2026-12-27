@@ -1087,6 +1087,33 @@ window.View = (() => {
       <div class="row"><button class="pbtn alt" data-act="close">不看了</button></div>`);
     requestAnimationFrame(() => requestAnimationFrame(() => { const b = $('adbar'); if (b) b.style.width = '100%'; }));
   }
+  // After the free uses a booster costs a video or coins. o: {what, booster: 'hint'|'undo'|'extra', cost, coins, enough}.
+  // Closing buys nothing; the game hides the dialog, then plays the video or takes the coins.
+  function pay(o) {
+    const title = { hint: '再要一次提示', undo: '再撤销一步', extra: '加一根挂绳' }[o.booster] || `要${tr(o.what || '')}`;
+    const lead = o.booster === 'extra' ? '多一根空挂绳，就有地方腾挪了。' : '免费的次数用完了。';
+    const purseLine = o.enough ? `<p class="small cost">${COIN}花 ${o.cost} 铜钱（钱袋里有 ${o.coins}）</p>`
+      : `<p class="small cost">${COIN}铜钱不够（要 ${o.cost}，只有 ${o.coins}）</p>`;
+    show(`<h2>${title}</h2><p>${lead}<br>看段短视频，或者用铜钱换。</p>${purseLine}
+      <div class="row"><button class="pbtn alt" data-act="payCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="payAd" aria-label="看段视频">看视频</button></div>
+      <button class="lnk" data-act="close">不用了</button>`, 'pay');
+    const c = $('card'), cb = c.querySelector('[data-act="payCoins"]'), ab = c.querySelector('[data-act="payAd"]');
+    cb.insertAdjacentHTML('beforeend', `<span class="badge coin" aria-hidden="true">${COIN}${o.cost}</span>`);
+    ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
+    if (!o.enough) ab.focus({ preventScroll: true });
+  }
+  // Today's free new levels are used up. o: {level, limit, cost, coins, enough}. Closing opens nothing.
+  function daily(o) {
+    const purseLine = o.enough ? `<p class="small cost">${COIN}花 ${o.cost} 铜钱（钱袋里有 ${o.coins}）</p>`
+      : `<p class="small cost">${COIN}铜钱不够（要 ${o.cost}，只有 ${o.coins}）</p>`;
+    show(`<h2>今天玩够啦</h2><p>今天的 ${o.limit} 个新关卡玩过了，明天再送 ${o.limit} 关。<br>现在就想玩第 ${o.level} 关？看段视频或用铜钱换。</p>${purseLine}
+      <div class="row"><button class="pbtn alt" data-act="dayCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱开第 ${o.level} 关${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="dayAd" aria-label="看段视频，开第 ${o.level} 关">看视频</button></div>
+      <button class="lnk" data-act="close">明天再玩</button>`, 'pay');
+    const c = $('card'), cb = c.querySelector('[data-act="dayCoins"]'), ab = c.querySelector('[data-act="dayAd"]');
+    cb.insertAdjacentHTML('beforeend', `<span class="badge coin" aria-hidden="true">${COIN}${o.cost}</span>`);
+    ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
+    if (!o.enough) ab.focus({ preventScroll: true });
+  }
   // o: {count, unlocked, stars: {level: n}, current}
   // per: levels per chapter (10); with it the grid is grouped by chapter, each under its background's name
   function levels(o) {
@@ -1101,7 +1128,9 @@ window.View = (() => {
       const head = o.per ? `<h3 class="lvh${a > o.unlocked ? ' off' : ''}">第${CHN[k] || k + 1}章<small>${SCENES[k] ? SCENES[k].z : ''}</small></h3>` : '';
       groups.push(`<section data-ch="${k}">${head}<div class="lv">${ls}</div></section>`);
     }
-    show(`<h2>选关</h2><div class="lvs">${groups.join('')}</div><div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'levels');
+    const left = lastS && lastS.dayLeft !== undefined ? lastS.dayLeft : (o.dayLeft !== undefined ? o.dayLeft : null);
+    const dayLine = left === null ? '' : `<p class="small day">${left > 0 ? `今天还能免费玩 ${left} 个新关卡` : '今天的免费新关卡玩完了，玩过的关随时能重玩'}</p>`;
+    show(`<h2>选关</h2>${dayLine}<div class="lvs">${groups.join('')}</div><div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'levels');
     // open at the chapter of the current level
     const cur = $('card').querySelector('.lv .cur'), box = $('card').querySelector('.lvs');
     if (cur && box) box.scrollTop = cur.closest('section').offsetTop - box.offsetTop - 4;
@@ -1286,5 +1315,5 @@ window.View = (() => {
   $('bHome').addEventListener('click', openStart);
   $('sAlbum').addEventListener('click', () => { closeStart(); $('bAlbum').click(); });
 
-  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link'], reduce, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
+  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link'], reduce, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
 })();
