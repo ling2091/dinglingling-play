@@ -14,22 +14,29 @@ window.Logic = (() => {
   const COL = v => v % TAG;
   const tieNo = v => Math.floor((v % COV) / TAG);
 
-  /* Level rules beyond plain cords. R is null (none) or {seal: [], only: [], link: []}, one seal/only entry per shelf:
+  /* Level rules beyond plain cords. R is null (none) or {seal: [], only: [], link: [], box}, one seal/only entry per shelf:
        seal[i] = N > 0: shelf i is sealed (封条挂绳) until N cords are served; nothing comes off or goes on it before.
        only[i] = c >= 0: shelf i is a hook (专用挂钩) that takes only bells of color c (taking off is normal).
        link = [[i, k, i2, k2], ...]: at the start, the bell at shelf i position k and the one at i2/k2 are tied by a
        red thread (连环铃); in boards the tie is carried by the bells themselves (TAG above; cup.t in the game).
+       box = index of the small box (小盒子), or -1: a shelf right after the empty cords that holds at most BOX bells,
+       all of one kind (like any cord: a bell goes only on its own kind or into an empty box). It is never a finished
+       cord, so a level is won only with the box empty. Bells come out of it like off any cord.
      Shelves past the arrays (the extra shelf) have neither. All of it depends only on the board, so undo just works. */
+  const BOX = 2;
+  const isBox = (R, i) => !!R && R.box === i;
+  const capOf = (R, i) => (isBox(R, i) ? BOX : CAP);
   const sealAt = (R, i) => (R && R.seal && R.seal[i] > 0 ? R.seal[i] : 0);
   const onlyAt = (R, i) => (R && R.only && R.only[i] != null && R.only[i] >= 0 ? R.only[i] : -1);
   const doneCount = sh => sh.reduce((t, x) => t + (full(x) ? 1 : 0), 0);
   const sealedNow = (R, i, done) => sealAt(R, i) > done;
   // Seeds the rules of a level from its config: s = seal count on one filled cord, or a list of counts, one per sealed
   // cord (s: [1, 3] = two sealed cords, opening after 1 and 3 served cords); k = hooks among the empty cords;
-  // l = red threads, each tying two buried bells (not on top) on two different filled cords (not a sealed one).
+  // l = red threads, each tying two buried bells (not on top) on two different filled cords (not a sealed one);
+  // box = 1: a small box after the empty cords (its shelf is added by board() / withLinks()).
   function rulesFor(cfg, seed) {
-    if (!cfg.s && !cfg.k && !cfg.l) return null;
-    const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e, R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [] };
+    if (!cfg.s && !cfg.k && !cfg.l && !cfg.box) return null;
+    const r = rng((seed ^ 0x5bd1e995) >>> 0), m = cfg.n + cfg.e, R = { seal: Array(m).fill(0), only: Array(m).fill(-1), link: [], box: cfg.box ? m : -1 };
     for (const N of [].concat(cfg.s || [])) {             // a single number draws exactly as before
       let i = Math.floor(r() * cfg.n);
       while (R.seal[i]) i = Math.floor(r() * cfg.n);
@@ -46,10 +53,11 @@ window.Logic = (() => {
     }
     return R;
   }
-  // A color board with R's red threads put on (tied bells tagged) and, if h, every bell but the top one covered.
-  // The board itself is not changed.
+  // A color board with R's red threads put on (tied bells tagged) and, if h, every bell but the top one covered;
+  // the small box's empty shelf is added if the board doesn't have it yet. The board itself is not changed.
   function withLinks(sh, R, h = 0) {
     const out = sh.map(x => x.slice());
+    if (R && R.box >= 0) while (out.length <= R.box) out.push([]);
     if (R && R.link) R.link.forEach(([i, k, i2, k2], q) => { out[i][k] = COL(out[i][k]) + TAG * (q + 1); out[i2][k2] = COL(out[i2][k2]) + TAG * (q + 1); });
     if (h) out.forEach(x => x.forEach((v, k) => { if (k < x.length - 1) x[k] = v + COV; }));
     return out;
@@ -73,14 +81,16 @@ window.Logic = (() => {
       if (!a.length || full(a) || sealedNow(R, i, done) || a[a.length - 1] >= TAG) return;   // tied bell: stays
       const top = a[a.length - 1], run = runLen(a), emptyDone = new Set();
       sh.forEach((b, j) => {
-        if (i === j || b.length >= CAP || sealedNow(R, j, done)) return;
+        const cap = capOf(R, j);
+        if (i === j || b.length >= cap || sealedNow(R, j, done)) return;
         const t = onlyAt(R, j); if (t >= 0 && t !== top) return;
         if (!b.length) {
-          if ((run === a.length && t === onlyAt(R, i)) || emptyDone.has(t)) return;   // empty cords alike: try one
-          emptyDone.add(t); out.push({ i, j, k: run, p: t >= 0 ? 1 : 0 }); return;
+          const kind = isBox(R, j) ? 'box' : t;                 // empty cords alike: try one; the box is its own
+          if ((run === a.length && t === onlyAt(R, i) && !isBox(R, i) && !isBox(R, j)) || emptyDone.has(kind)) return;
+          emptyDone.add(kind); out.push({ i, j, k: Math.min(run, cap), p: t >= 0 ? 1 : 0 }); return;
         }
         if (COL(b[b.length - 1]) !== top) return;
-        const k = Math.min(run, CAP - b.length); out.push({ i, j, k, p: k === run && b[b.length - 1] === top ? 2 : 1 });
+        const k = Math.min(run, cap - b.length); out.push({ i, j, k, p: k === run && b[b.length - 1] === top ? 2 : 1 });
       });
     });
     return out.sort((a, b) => b.p - a.p);
@@ -172,7 +182,7 @@ window.Logic = (() => {
 
   // Key of a board for "seen before" checks. Plain cords are interchangeable; sealed and hook cords are not.
   function stateKey(R) {
-    const tag = i => (sealAt(R, i) ? 'S' + i : '') + (onlyAt(R, i) >= 0 ? 'T' + onlyAt(R, i) : '') + ':';
+    const tag = i => (sealAt(R, i) ? 'S' + i : '') + (onlyAt(R, i) >= 0 ? 'T' + onlyAt(R, i) : '') + (isBox(R, i) ? 'B' : '') + ':';
     return R ? s => s.map((x, i) => tag(i) + x.join(',')).sort().join('|') : s => s.map(x => x.join(',')).sort().join('|');
   }
 
@@ -200,7 +210,7 @@ window.Logic = (() => {
   function board(cfg, L) {
     for (let a = 0; a < 800; a++) {
       const seed = a === 0 && cfg.seed ? cfg.seed : L * 7919 + a * 131, sh = gen(cfg.n, cfg.e, seed), R = rulesFor(cfg, seed);
-      if (valid(sh, cfg.n * 2, R, cfg.h)) return { sh, R };
+      if (valid(sh, cfg.n * 2, R, cfg.h)) { if (R && R.box >= 0) sh.push([]); return { sh, R }; }
     }
     return null;
   }
@@ -214,7 +224,7 @@ window.Logic = (() => {
     let id = 0;
     const sh = b.sh.map(x => x.map((c, k) => ({ c: pal ? pal[c] : c, id: id++, h: cfg.h && k < x.length - 1 ? 1 : 0 })));
     if (b.R) b.R.link.forEach(([i, k, i2, k2], q) => { sh[i][k].t = q + 1; sh[i2][k2].t = q + 1; });
-    const rules = b.R && { seal: b.R.seal.slice(), only: b.R.only.map(c => (c >= 0 && pal ? pal[c] : c)), link: b.R.link.map(x => x.slice()) };
+    const rules = b.R && { seal: b.R.seal.slice(), only: b.R.only.map(c => (c >= 0 && pal ? pal[c] : c)), link: b.R.link.map(x => x.slice()), box: b.R.box };
     return { sh, rules };
   }
   const makeLevel = (cfg, L, pal) => { const l = level(cfg, L, pal); return l ? l.sh : null; };
@@ -443,13 +453,13 @@ window.Logic = (() => {
   // R (S.rules) adds sealed shelves and hooks.
   function legal(sh, i, j, R = null) {
     const a = sh[i], b = sh[j];
-    if (i === j || !a || !b || !a.length || served(a) || b.length >= CAP || a[a.length - 1].t) return 0;
+    if (i === j || !a || !b || !a.length || served(a) || b.length >= capOf(R, j) || a[a.length - 1].t) return 0;
     if (b.length && b[b.length - 1].c !== a[a.length - 1].c) return 0;
     if (R) {
       if (sealLeft(sh, R, i) || sealLeft(sh, R, j)) return 0;
       const t = onlyAt(R, j); if (t >= 0 && a[a.length - 1].c !== t) return 0;
     }
-    return Math.min(liftLen(a), CAP - b.length);
+    return Math.min(liftLen(a), capOf(R, j) - b.length);
   }
   const hasMoves = (sh, R = null) => sh.some((_, i) => sh.some((_, j) => legal(sh, i, j, R)));
   const won = sh => sh.every(x => !x.length || served(x));
@@ -481,7 +491,7 @@ window.Logic = (() => {
     return true;
   }
 
-  return { CAP, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
+  return { CAP, BOX, isBox, capOf, TAG, COV, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
     PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend, DAILY, dayOf, canPlay, dayLeft, noteWin, ticket,
     JOURNEY, journey, openChest, GOALS, goalsOf, goalEvent, goalsView, claimGoal, openGoalBox, doubleGoalBox, marks,
     served, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };

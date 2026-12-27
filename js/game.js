@@ -76,15 +76,15 @@ function intro() {
   saveProg();                                  // saved now: closing the cards early (Escape) must not lose them
   V.meet(fresh, () => { if (S && S.L === L) teach(); });
 }
-// The first level with a sealed cord, a hook or a red thread explains it once (View.teach, optional). prog.taught
+// The first level with a sealed cord, a hook, a red thread or the small box explains it once (View.teach, optional). prog.taught
 // remembers it, but only once the view says the card really opened (the callback): the view may hold the card while
 // the start screen or another dialog is up, and drop it if the player leaves the level; then it comes back next time.
 function teach() {
   if (!S.rules || typeof V.teach !== 'function') return;
-  const has = { seal: S.rules.seal.some(v => v > 0), hook: S.rules.only.some(v => v >= 0), link: S.sh.some(x => x.some(o => o.t)) };
+  const has = { seal: S.rules.seal.some(v => v > 0), hook: S.rules.only.some(v => v >= 0), link: S.sh.some(x => x.some(o => o.t)), box: S.rules.box >= 0 };
   // View.teachKinds lists the cards the view can draw; older views drew only 'seal' and 'hook'.
   const can = Array.isArray(V.teachKinds) ? V.teachKinds : ['seal', 'hook'];
-  const L = S.L, kind = ['seal', 'hook', 'link'].find(k => has[k] && can.includes(k) && !prog.taught.includes(k));
+  const L = S.L, kind = ['seal', 'hook', 'link', 'box'].find(k => has[k] && can.includes(k) && !prog.taught.includes(k));
   if (!kind) return;
   setTimeout(() => {
     if (!S || S.L !== L || S.won || V.isOpen()) return;

@@ -570,3 +570,21 @@ body.home .app{visibility:hidden}
 /* busy boards: fewer moving layers (iPhone browsers flash tiles when the compositor runs out of room) */
 .bell.still .bi{animation:none}
 .calm .sky *{animation-play-state:paused}
+
+/* ---------- the small box (小盒子): a little lacquer cabinet hung from the rod, two hooks, bells at 80% ---------- */
+.shelf .bx{display:none}
+.shelf.box .bx{display:block;position:absolute;left:50%;top:calc(var(--cw) * -.12);width:calc(var(--cw) * 1.5375);aspect-ratio:246/728;translate:-50% 0;background:url(../assets/img/ui/box.webp) 0 0/100% 100% no-repeat;pointer-events:none;filter:drop-shadow(0 3px 4px #1b143066);transform-origin:50% 0;animation:bxsway 6s ease-in-out infinite alternate}
+@keyframes bxsway{from{rotate:-.6deg}to{rotate:.6deg}}
+.shelf.box::before,.shelf.box::after,.shelf.box .hk,.shelf.box .knot,.shelf.box .sent{display:none}
+.shelf.box.sel{background:none}
+.shelf.box.sel .bx{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px #ffd24a) drop-shadow(0 3px 4px #1b143066)}
+.bell .bi{transition:scale .3s ease-out}
+.bell.inbox .bi{scale:.8}
+.calm .shelf.box .bx{animation:none}
+@media (prefers-reduced-motion:reduce){.shelf.box .bx{animation:none}}
+/* rule card: the small box with two bells in it (same proportions as on the board) */
+.tbox{position:relative;width:calc(var(--cw) * 1.5375);aspect-ratio:246/728;height:auto;background:url(../assets/img/ui/box.webp) 0 0/100% 100% no-repeat;filter:drop-shadow(0 3px 4px #4a2a3a44)}
+.tbox .tb{position:absolute;left:50%;width:calc(var(--cw) * .8);height:calc(var(--cw) * .8);translate:-50% -50%}
+.tbox .tb:nth-child(1){top:calc(var(--cw) * (1.76 - .1))}.tbox .tb:nth-child(2){top:calc(var(--cw) * (3.07 - .1))}
+.tbox .tb img{width:100%;height:100%}
+.card.teachc .teach:has(.tbox){--cw:40px}

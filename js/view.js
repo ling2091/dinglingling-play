@@ -254,27 +254,31 @@ window.View = (() => {
 
   /* ---------- board layout: rows of cords hanging from rods ---------- */
   const PADX = 12, GAPX = 10, PADY = 4, GAPY = 12, BOXW = 1.15, BOXH = 5.48, MAXC = 64, MINC = 22;
-  function geom(n) {
-    const b = $('board'), W = b.clientWidth, H = b.clientHeight;
+  // box: index of the small box (小盒子) or -1; its slot is wider (BOXB cw) than a cord's
+  const BOXB = 1.54;
+  function geom(n, box = -1) {
+    const b = $('board'), W = b.clientWidth, H = b.clientHeight, wide = box >= 0 ? BOXB - BOXW : 0;
     let best = null;
     for (let rows = 1; rows <= 3; rows++) {
       const cols = Math.ceil(n / rows);
-      const cw = Math.min((W - 2 * PADX - (cols - 1) * GAPX) / cols / BOXW, (H - 2 * PADY - (rows - 1) * GAPY) / rows / BOXH, MAXC);
+      const cw = Math.min((W - 2 * PADX - (cols - 1) * GAPX) / (cols * BOXW + wide), (H - 2 * PADY - (rows - 1) * GAPY) / rows / BOXH, MAXC);
       if (!best || cw > best.cw * 1.04) best = { cw, rows, cols };
     }
-    const cw = Math.max(MINC, Math.floor(best.cw)), { rows, cols } = best, bw = cw * BOXW, bh = cw * BOXH;
+    const cw = Math.max(MINC, Math.floor(best.cw)), { rows, cols } = best, bh = cw * BOXH;
+    const wOf = i => cw * (i === box ? BOXB : BOXW);
     const y0 = Math.max(PADY, (H - rows * bh - (rows - 1) * GAPY) / 2), slots = [];
-    for (let i = 0; i < n; i++) {
-      const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols), c = i - r * cols;
-      const x0 = (W - inRow * bw - (inRow - 1) * GAPX) / 2;
-      slots.push({ x: x0 + c * (bw + GAPX), y: y0 + r * (bh + GAPY), w: bw, h: bh, r });
+    for (let r = 0; r * cols < n; r++) {
+      const ids = []; for (let i = r * cols; i < Math.min(n, (r + 1) * cols); i++) ids.push(i);
+      let x = (W - ids.reduce((t, i) => t + wOf(i), 0) - (ids.length - 1) * GAPX) / 2;
+      ids.forEach(i => { slots.push({ x, y: y0 + r * (bh + GAPY), w: wOf(i), h: bh, r }); x += wOf(i) + GAPX; });
     }
-    return { cw, slots, W, H, n, cols };
+    return { cw, slots, W, H, n, cols, box };
   }
   // Centre of the k-th bell on a cord (k = 0 hangs at the rod; the lowest bell is the one you can take).
   // Each place on a cord has a hook (style.css .hk, top at .40 + k * 1.16 cw); the bell's ring sits in the hook's curl.
   const HOOK0 = .40, PITCH = 1.16;
-  const at = (s, k, cw) => ({ x: s.x + s.w / 2, y: s.y + cw * (HOOK0 + .684 + k * PITCH) });
+  // in the small box the bells hang on its own two hooks (assets/img/ui/box.webp), drawn at 80%
+  const at = (s, k, cw, box) => ({ x: s.x + s.w / 2, y: s.y + cw * (box ? 1.64 + k * 1.31 : HOOK0 + .684 + k * PITCH) });
   const bz = (p0, p1, p2, p3, t) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; };
   // A pendulum swing between cords: dip below, glide across, rise into place, settle with a small tilt.
   function swing(a, b, cw) {
@@ -320,7 +324,7 @@ window.View = (() => {
     while (shelves.length < n) {
       const e = document.createElement('button'); e.className = 'shelf'; e.dataset.i = shelves.length;
       e.innerHTML = '<i class="knot" aria-hidden="true"></i>' + Array.from({ length: Logic.CAP }, (_, k) => `<i class="hk" style="--s:${k}" aria-hidden="true"></i>`).join('') +
-        '<span class="sent" aria-hidden="true"></span><span class="tag" aria-hidden="true"></span>';
+        '<span class="sent" aria-hidden="true"></span><span class="tag" aria-hidden="true"></span><span class="bx" aria-hidden="true"></span>';
       b.appendChild(e); shelves.push(e);
     }
     b.style.setProperty('--cw', G.cw + 'px');
@@ -346,7 +350,8 @@ window.View = (() => {
     const b = $('board'), br = b.getBoundingClientRect(), fresh = !els.size, n = S.sh.length;
     const old = new Map();
     if (!fresh) els.forEach((e, id) => old.set(id, centre(e, br)));
-    if (!G || G.n !== n || fresh) { G = geom(n); buildFrame(n); }
+    const boxI = S.rules && S.rules.box >= 0 ? S.rules.box : -1;
+    if (!G || G.n !== n || G.box !== boxI || fresh) { G = geom(n, boxI); buildFrame(n); }
     const nw = new Map(); S.sh.forEach((x, i) => x.forEach((o, k) => nw.set(o.id, { i, k, o })));
 
     // Bells that changed cord. They are all one kind, so the view may swap which element lands where:
@@ -377,17 +382,19 @@ window.View = (() => {
     document.body.classList.toggle('calm', busy);
     S.sh.forEach((x, i) => {
       const s = G.slots[i], e = shelves[i], d = isDone(x), top = x[x.length - 1], c = d ? x[0].c : -1;
-      const only = Logic.onlyAt(S.rules, i), sl = Logic.sealLeft(S.sh, S.rules, i);
+      const only = Logic.onlyAt(S.rules, i), sl = Logic.sealLeft(S.sh, S.rules, i), bx = i === boxI;
       e.className = ['shelf', i === S.sel ? 'sel' : '', d ? 'done' : '', d && holding.has(c) ? 'wait' : '', d && packed.has(c) && !deliveries.has(c) ? 'gone' : '',
-        S.hm && (S.hm[0] === i || S.hm[1] === i) ? 'hint' : '', only >= 0 ? 'only' : '', sl ? 'sealed' : ''].join(' ');
+        S.hm && (S.hm[0] === i || S.hm[1] === i) ? 'hint' : '', only >= 0 ? 'only' : '', sl ? 'sealed' : '', bx ? 'box' : ''].join(' ');
       // 专用挂钩: jade hooks and a little tag at the foot of the cord with the one bell it takes
       const tg = e.querySelector('.tag');
       if (+tg.dataset.c !== only) { tg.dataset.c = only; tg.innerHTML = only >= 0 ? bellImg(only, 0) : ''; }
-      e.setAttribute('aria-label', (x.length ? `第 ${i + 1} 根挂绳，${x.length} 个风铃，最下面：${top.h ? '包着布的风铃' : TEAS[top.c].z}${d ? '，已打包送出' : ''}` : `第 ${i + 1} 根挂绳，空的`) +
+      if (bx) e.setAttribute('aria-label', `小盒子，${x.length ? `${x.length} 个${TEAS[top.c] && !top.h ? TEAS[top.c].z : '风铃'}` : '空的'}，最多放 ${Logic.BOX} 个同一种风铃`);
+      else e.setAttribute('aria-label', (x.length ? `第 ${i + 1} 根挂绳，${x.length} 个风铃，最下面：${top.h ? '包着布的风铃' : TEAS[top.c].z}${d ? '，已打包送出' : ''}` : `第 ${i + 1} 根挂绳，空的`) +
         (only >= 0 ? `，专用挂钩：只挂${TEAS[only].z}` : '') + (sl ? `，贴着封条：再装好 ${sl} 串才能揭开` : '') +
         (top && top.t ? '，最下面的被红线牵着' : ''));
       x.forEach((o, k) => {
-        const el = els.get(o.id), p = at(s, k, G.cw);
+        const el = els.get(o.id), p = at(s, k, G.cw, bx);
+        el.classList.toggle('inbox', bx);
         el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.setProperty('--k', k);
         el.classList.toggle('still', busy && k < x.length - 1);
         el.classList.toggle('lift', i === S.sel && k >= x.length - lift);
@@ -996,19 +1003,14 @@ window.View = (() => {
     [7, 0, 6, 1, 2, 4, 5, 3].forEach((c, k) => voice(c, k * .16, .7));
     { let k = 0; const tick = () => { if (k >= st || !isOpen()) return; voice(5, 0, .6, 1 + k * .5); k++; starT = setTimeout(tick, reduce ? 250 : 320); }; clearTimeout(starT); starT = setTimeout(tick, reduce ? 450 : 1500); }
   }
+  // No legal moves left: no dialog, no text. The button that gets the player out lights up and gives a little hop:
+  // one more cord (video), else undo, else restart. Screen readers still hear what happened.
   function stuck() {
-    const S = lastS || {}, cost = S.restartCost, paid = cost > 0 && S.coins !== undefined && S.moves > 0 && !S.won;
-    const note = !paid ? '' : S.coins >= cost ? `<p class="small cost">${COIN}重来要花 ${cost} 铜钱（钱袋里有 ${S.coins}）</p>` : `<p class="small cost">${ADICON}铜钱不够，看段视频就能重来</p>`;
-    // what gets the player out (S.dead.fix): one more cord (video), else undo, else restart
-    const fix = S.dead && S.dead.fix, canUndo = !!(S.hist && S.hist.length);
-    const tip = fix === 'extra' && !S.extra ? '加一根挂绳就能接着挂，也可以撤销几步，或者重来这一关。' : canUndo ? '撤销几步换条路走，或者重来这一关。' : '重来这一关试试别的走法吧。';
-    const main = fix === 'extra' && !S.extra ? '<button class="pbtn" data-act="extra" aria-label="看段视频，加一根挂绳">加一根挂绳</button>'
-      : canUndo ? '<button class="pbtn" data-act="undo">撤销</button>' : '<button class="pbtn" data-act="close">再想想</button>';
-    show(`<h2>没路了</h2><p>没有能走的步了。<br>${tip}</p>${note}
-      <div class="row"><button class="pbtn alt" data-act="restart">重来</button>${main}</div>`);
-    // the video badge sits on the button's corner, outside its label (so the label keeps its size)
-    const ex = $('card').querySelector('[data-act="extra"]');
-    if (ex) ex.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
+    const S = lastS || {}, fix = S.dead && S.dead.fix, canUndo = !!(S.hist && S.hist.length);
+    const id = fix === 'extra' && !S.extra ? 'tShelf' : canUndo ? 'tUndo' : 'tRestart';
+    ['tShelf', 'tUndo', 'tRestart'].forEach(k => $(k).classList.toggle('need', k === id));
+    if (!reduce) $(id).animate([{ translate: '0 0' }, { translate: '0 -9px', offset: .3 }, { translate: '0 0', offset: .6 }, { translate: '0 -4px', offset: .8 }, { translate: '0 0' }], { duration: 700, easing: 'ease-out', composite: 'add' });
+    say(id === 'tShelf' ? '没路了，可以加一根挂绳' : id === 'tUndo' ? '没路了，可以撤销几步' : '没路了，可以重来这一关');
   }
   /* Cards the game asks for at level start (meet, teach) wait while the start screen or another dialog is up,
      and show once it is gone; a card meant for a level the player has already left is dropped. */
@@ -1041,6 +1043,12 @@ window.View = (() => {
       show(`<h2>连环铃</h2><div class="teach"><div class="tlink"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="th" vector-effect="non-scaling-stroke" d="M27,40 C27,84 73,92 73,66"/><path class="hl" vector-effect="non-scaling-stroke" d="M27,40 C27,84 73,92 73,66"/></svg>
         <span class="tb a">${bellImg(a, 0)}<i class="tk"></i></span><span class="tb b">${bellImg(b2, 0)}<i class="tk"></i></span></div></div>
         <p>红线牵着两只风铃：<br>被牵着的风铃取不下来。</p><p class="small">两头都露到最下面，红线就松开了。<br>同样的风铃可以挂在它下面。</p>
+        <div class="row"><button class="pbtn" data-act="close">知道了</button></div>`, 'teachc');
+    } else if (kind === 'box') {
+      const k = S && S.sh ? S.sh.flat().filter(o => !o.h).map(o => o.c) : [0];
+      const c = k.length ? k[k.length - 1] : 0;
+      show(`<h2>小盒子</h2><div class="teach"><div class="tbox"><span class="tb">${bellImg(c, 0)}</span><span class="tb">${bellImg(c, 0)}</span></div></div>
+        <p>小盒子最多放 2 只<br>同一种风铃。</p><p class="small">走不通时，先把风铃放进去，<br>之后再拿出来。过关时它要是空的。</p>
         <div class="row"><button class="pbtn" data-act="close">知道了</button></div>`, 'teachc');
     } else {
       let t = R && R.only ? R.only.find(c => c >= 0) : -1; if (t == null || t < 0) t = 0;
@@ -1455,5 +1463,5 @@ window.View = (() => {
   if ($('sMap')) $('sMap').addEventListener('click', () => { closeStart(); $('bMap').click(); });
   if ($('sGoals')) $('sGoals').addEventListener('click', () => { closeStart(); $('bGoals').click(); });
 
-  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link'], reduce, journey, chest, goals, marks, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
+  return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link', 'box'], reduce, journey, chest, goals, marks, render, resetBoard, shake, toast, served, show, hide, isOpen, win, stuck, ad, pay, daily, teach, meet, levels, album, unlock, interstitial, coins, setMuted, wake, sfx };
 })();
