@@ -20,7 +20,7 @@ const AD_ERROR_GRANTS = true;
 const INTER = { fromLevel: 6, everyWins: 5, afterLaunchMs: 60000, gapMs: 180000, afterRewardedMs: 60000 };
 
 // Time limits for the searches that run on a tap, so big boards never freeze a frame for long on a slow phone.
-const LIMIT_MS = { dead: 60, rescue: 80, hint: 120 };
+const LIMIT_MS = { dead: 60, rescue: 80, hint: 120, told: 400 };
 
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
 let S = null, hintTimer = 0, startedAt = 0;
@@ -53,7 +53,7 @@ function newGame(L, how = 'start') {
   const lv = Lg.level(cfg, L, Lg.palette(L, cfg.n, CHAPTERS, KINDS));
   // rules: sealed cords (封条) and hooks (专用挂钩), or null; see Logic.rulesFor
   S = { L, sh: lv.sh, rules: lv.rules, moves: 0, hist: [], undo: FREE.undo, hint: FREE.hint,
-    extra: false, usedHint: false, usedExtra: false, sel: -1, hm: null, won: false, dead: null, earned: 0, doubled: false,
+    extra: false, extras: 0, usedHint: false, usedExtra: false, sel: -1, hm: null, won: false, dead: null, earned: 0, doubled: false,
     hard: cfg.hard ? 1 : 0 };   // hard level: tight on cords, the add-a-cord video helps (never needed)
   setScene();
   prog.last = L; saveProg();
@@ -164,25 +164,33 @@ function check() {
   if (!Lg.hasMoves(S.sh, S.rules)) { track('level_stuck', { moves: S.moves, fix: S.dead && S.dead.fix }); setTimeout(V.stuck, 350); return; }
   doomCheck();
 }
-// Dead end (死局), shown only once no move is left on screen (the player can see it then): S.dead = null, or {fix}:
-// 'extra' = one more empty cord (video) makes it winnable again; 'undo' = take moves back or restart.
-function deadCheck() {
+// Dead end (死局): S.dead = null, or {fix, told}. 'extra' = one more empty cord (video) makes it winnable again;
+// 'undo' = take moves back or restart. Shown once no move is left on screen, or once the hint button has told the
+// player there is no way (told: kept while they play on, since every move from a lost position stays lost, and
+// dropped by undo, a new cord or a restart: deadCheck(false)).
+// 'extra' when the cords still allowed (1 or 2) make it winnable again.
+function deadFix(b) {
+  const left = S.extra ? 0 : Lg.MAX_EXTRA - (S.extras || 0);
+  for (let k = 1; k <= left; k++) if (Lg.canWin(b.concat(Array.from({ length: k }, () => [])), S.rules, 20000, LIMIT_MS.rescue) === true) return 'extra';
+  return 'undo';
+}
+function deadCheck(keepTold = true) {
+  const told = keepTold && S.dead && S.dead.told;
   S.dead = null;
-  if (S.won || Lg.hasMoves(S.sh, S.rules)) return;
-  const b = Lg.solverBoard(S.sh);
-  S.dead = { fix: !S.extra && Lg.canWin(b.concat([[]]), S.rules, 20000, LIMIT_MS.rescue) === true ? 'extra' : 'undo' };
+  if (S.won || (!told && Lg.hasMoves(S.sh, S.rules))) return;
+  S.dead = { fix: deadFix(Lg.solverBoard(S.sh)), told: !!told };
 }
 // Analytics only: the move after which the level could no longer be won, while moves are still left. The player
 // is told nothing until no move is left (the game knows what is under the "?" bells; the player doesn't).
 function doomCheck() {
   const b = Lg.solverBoard(S.sh), doomed = Lg.canWin(b, S.rules, 20000, LIMIT_MS.dead) === false;
   if (doomed && !S.doomed) {
-    const fix = !S.extra && Lg.canWin(b.concat([[]]), S.rules, 20000, LIMIT_MS.rescue) === true ? 'extra' : 'undo';
+    const fix = deadFix(b);
     track('level_dead', { moves: S.moves, fix });
   }
   S.doomed = doomed;
 }
-const DEAD_TIP = { extra: '这样走不通了：加一根挂绳就能继续，或者撤销几步', undo: '这样走不通了：撤销几步，或者重来这一关' };
+const DEAD_TIP = { extra: '这样走不通了：加挂绳就能继续，或者撤销几步', undo: '这样走不通了：撤销几步，或者重来这一关' };
 function win() {
   S.won = true;
   const stars = S.usedExtra ? 1 : S.usedHint ? 2 : 3, help = S.usedExtra ? 'extra' : S.usedHint ? 'hint' : null;
@@ -319,7 +327,7 @@ function payWith(how) {
 }
 function undo() {
   if (!S.hist.length || S.won) return;
-  const go = () => { if (Lg.undo(S)) { S.sel = -1; S.hm = null; deadCheck(); S.doomed = false; draw(); } };
+  const go = () => { if (Lg.undo(S)) { S.sel = -1; S.hm = null; deadCheck(false); S.doomed = false; draw(); } };
   if (S.undo > 0) { S.undo--; track('booster_use', { booster: 'undo', via: 'free' }); go(); } else boost('多一次撤销', 'undo', go);
 }
 // The hint: a move a player would call good, that keeps the level winnable and never leads back to a position
@@ -331,8 +339,14 @@ function hintNow() {
 function hint() {
   if (S.won) return;
   if (S.dead) { V.toast(DEAD_TIP[S.dead.fix]); return; }
-  const p = hintNow();
-  if (!p) { V.toast('这样走不通了，试试撤销或加一根挂绳。'); return; }
+  const p = S.doomed ? null : hintNow();
+  if (!p) {
+    const b = Lg.solverBoard(S.sh);
+    if (S.doomed || Lg.canWin(b, S.rules, 20000, LIMIT_MS.told) === false) {
+      S.dead = { fix: deadFix(b), told: true }; draw(); V.toast(DEAD_TIP[S.dead.fix]);   // lights the way out
+    } else V.toast('一时找不到好走法，试试撤销几步再看看。');
+    return;
+  }
   const go = () => {
     const q = hintNow(); if (!q) return;      // board may have changed while the ad played
     // Pick the bells up for the player (as if they tapped that cord) and flash only where they go: with both
@@ -346,7 +360,7 @@ function extra() {
   if (S.extra || S.won) return;
   boost('一根空挂绳', 'extra', () => {
     if (!Lg.addShelf(S)) return;
-    S.usedExtra = true; deadCheck(); draw(); V.toast('加了一根空挂绳');
+    S.usedExtra = true; deadCheck(false); S.doomed = false; draw(); V.toast(S.extra ? '加了第二根空挂绳，这一关不能再加了' : '加了一根空挂绳，这一关还能再加一根');
   });
 }
 function levels() { V.levels({ count: LEVELS.length, unlocked: prog.unlocked, stars: prog.stars, current: S && S.L, per: Lg.PER_CHAPTER, dayLeft: Lg.dayLeft(prog, today()) }); }

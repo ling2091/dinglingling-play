@@ -637,3 +637,8 @@ body.home .app{visibility:hidden}
 @keyframes hring{50%{scale:1.15;opacity:.65}}
 .shelf.box.to .ha{width:calc(var(--cw) * .7)}
 @media (prefers-reduced-motion:reduce){.shelf.to .ha{animation:none}}
+
+/* add-cord badge: video icon + cords left this level */
+.badge.ad{display:flex;align-items:center;justify-content:center;gap:2px}
+.badge.ad[hidden]{display:none}
+.badge.ad .nx{font:400 12px/1 "ZCOOL KuaiLe","Fredoka",sans-serif;color:#fff}

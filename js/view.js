@@ -493,7 +493,14 @@ window.View = (() => {
     $('tHint').disabled = S.won;
     setBadge('nHint', S.hint);
     $('tShelf').disabled = S.extra || S.won; $('nShelf').hidden = S.extra;
-    if (!$('nShelf').innerHTML) $('nShelf').innerHTML = ADICON;
+    // video icon + how many cords can still be added this level (2, then 1)
+    const maxX = typeof Logic !== 'undefined' && Logic.MAX_EXTRA || 1;
+    const leftX = S.extra ? 0 : Math.max(0, maxX - (S.extras || 0));
+    if ($('nShelf').dataset.left !== String(leftX)) {
+      $('nShelf').dataset.left = leftX;
+      $('nShelf').innerHTML = ADICON + (maxX > 1 && leftX ? `<b class="nx">${leftX}</b>` : '');
+    }
+    $('tShelf').setAttribute('aria-label', leftX ? `加挂绳，这一关还能加 ${leftX} 根` : '加挂绳，这一关不能再加了');
     purse(S.coins);
     // restart: free before the first move (and after a win), otherwise coins, or a video when the purse is short
     const rb = $('nRestart'), cost = S.restartCost, paid = cost > 0 && S.coins !== undefined && S.moves > 0 && !S.won;

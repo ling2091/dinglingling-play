@@ -593,14 +593,17 @@ window.Logic = (() => {
     return true;
   }
   // Adds one empty shelf (once per level). Undo snapshots get it too, so undo never removes it.
+  // Booster: one more empty cord, at most MAX_EXTRA a level. S.extras counts them; S.extra = no more can be added.
+  const MAX_EXTRA = 2;
   function addShelf(S) {
-    if (S.extra) return false;
-    S.sh.push([]); S.extra = true;
+    const n = S.extras ?? (S.extra ? 1 : 0);              // ?? : a state from before 2 cords were allowed
+    if (n >= MAX_EXTRA) { S.extra = true; return false; }
+    S.sh.push([]); S.extras = n + 1; S.extra = S.extras >= MAX_EXTRA;
     S.hist = S.hist.map(s => { const o = JSON.parse(s); o.sh.push([]); return JSON.stringify(o); });
     return true;
   }
 
-  return { CAP, BOX, isBox, capOf, TAG, COV, GOLD, fullKind, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
+  return { MAX_EXTRA, CAP, BOX, isBox, capOf, TAG, COV, GOLD, fullKind, runLen, full, solved, movesOf, step, solve, canWin, hintMove, hintRank, stateKey, rng, gen, valid, rulesFor, withLinks, board, layout, level, makeLevel,
     PER_CHAPTER, chapterOf, bellPool, palette, fixProgress, collect, sceneFor, COINS, winCoins, spend, DAILY, dayOf, canPlay, dayLeft, noteWin, ticket,
     JOURNEY, journey, openChest, GOALS, goalsOf, goalEvent, goalsView, claimGoal, openGoalBox, doubleGoalBox, marks,
     served, kindOf, colorsOf, solverBoard, liftLen, loosen, servedCount, sealLeft, lockAt, goldTakes, onlyAt, blocked, legal, hasMoves, won, move, undo, addShelf };
