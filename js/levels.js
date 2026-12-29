@@ -7,7 +7,7 @@
 // (View.TEAS index) that first appear in it. Every level of a chapter includes that chapter's new bells,
 // the rest of its kinds come from earlier chapters. To add a chapter: append it here, add 10 rows to
 // tools/tune.js PLAN, run `node tools/tune.js <from> <to>`, paste the lines below; the UI adds the scene and bells.
-window.CHAPTERS = [
+(typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).CHAPTERS = [   // window in a browser, GameGlobal in a mini game
   { bells: [0, 1, 2, 3, 4, 5, 6, 7] },   // 1  levels 1-10
   { bells: [8, 9] },                     // 2  levels 11-20
   { bells: [10, 11] },                   // 3  levels 21-30
@@ -22,7 +22,7 @@ window.CHAPTERS = [
   { bells: [58, 59, 60, 61, 62, 63, 64, 65, 66, 67] }    // 11 levels 101-110 名窑名器
 ];
 
-window.LEVELS = [
+(typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).LEVELS = [
   {seed:100000,n:2,e:2,h:0,best:4,tip:'点一根挂绳，取下最下面的风铃；再点另一根挂绳挂上去。每根绳只挂一种风铃。'},
   {seed:200001,n:3,e:2,h:0,best:7,tip:'风铃只能挂到空绳上，或挂在同一种风铃下面。'},
   {seed:300033,n:4,e:2,h:0,best:12,tip:'一根绳挂满 4 个同样的风铃，就会装进礼盒送给预定的客人。'},

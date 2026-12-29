@@ -13,12 +13,17 @@
 //   Platform.track(event, data)         analytics event (see "analytics" below); Platform.events() = recent events
 //   Platform.share({title, query})      Promise -> true if a share sheet was opened
 //   Platform.vibrate('light'|'heavy')   short haptic tick, ignored where unsupported
+//   Platform.onShow(f) / onHide(f)      f() when the game comes back to the front / goes to the background
+//                                       (mini games: wx/tt.onShow / onHide; web: page visibility). E.g. the
+//                                       view recreates WebAudio on show (iOS 17.5+ WeChat), the game saves on hide.
+//   Platform.windowInfo()               {width, height, pixelRatio, safeArea: {left, top, right, bottom, width, height}}
+//                                       in CSS px (mini games: wx.getWindowInfo, else getSystemInfoSync)
 // API details checked against the official docs (Dec 2026):
 //   developers.weixin.qq.com/minigame/dev/api/ad/wx.createRewardedVideoAd.html, .../guide/open-ability/ad/rewarded-video-ad.html
 //   developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/javascript-api/ads/tt-create-rewarded-video-ad
 //   developer.taptap.cn/minigameapidoc/dev/tutorial/open-capabilities/ad/rewarded-video-ad/
 // Fill CONFIG.adUnit from each platform's ad dashboard before release; an empty id behaves like "no ad" ('error').
-(typeof window !== 'undefined' ? window : globalThis).Platform = (() => {
+(typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).Platform = (() => {
   const CONFIG = {
     adUnit: { wechat: '', douyin: '', taptap: '' },  // e.g. 'adunit-xxxxxxxxxxxxxxxx'
     shareTitle: '叮铃铃：来帮我把风铃挂整齐！',
@@ -30,7 +35,7 @@
     adStuckMs: 120000   // if an ad never reports back (closed, error), stop waiting after this long
   };
   // g: where browser globals live (View, localStorage, navigator). wx / tt / tap are plain globals in mini games.
-  const g = typeof window !== 'undefined' ? window : globalThis;
+  const g = (typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis);
   const has = o => typeof o === 'object' && o && typeof o.createRewardedVideoAd === 'function';
   const WX = typeof wx !== 'undefined' && has(wx) ? wx : null;
   const TT = typeof tt !== 'undefined' && has(tt) ? tt : null;
@@ -198,5 +203,34 @@
     } catch (e) {}
   }
 
-  return { name, CONFIG, load, save, rewardedAd, cancelAd, interstitialAd, cancelInterstitial, adShowing, track, events, share, vibrate };
+  /* ---------- front / background ---------- */
+  // Several listeners may register; each runs in its own try so one failure doesn't stop the others.
+  const shows = [], hides = [];
+  const run = list => list.forEach(f => { try { f(); } catch (e) {} });
+  if (api) {
+    try { if (fn('onShow')) api.onShow(() => run(shows)); } catch (e) {}
+    try { if (fn('onHide')) api.onHide(() => run(hides)); } catch (e) {}
+  } else if (g.document && typeof g.document.addEventListener === 'function') {
+    g.document.addEventListener('visibilitychange', () => run(g.document.hidden ? hides : shows));
+    if (typeof g.addEventListener === 'function') g.addEventListener('pagehide', () => run(hides));
+  }
+  const onShow = f => { if (typeof f === 'function') shows.push(f); };
+  const onHide = f => { if (typeof f === 'function') hides.push(f); };
+
+  /* ---------- screen size ---------- */
+  // wx.getWindowInfo (base library 2.20.1+) replaces getSystemInfoSync; Douyin / TapTap still have getSystemInfoSync.
+  function windowInfo() {
+    let w, h, r = 1, sa = null;
+    try {
+      if (api) {
+        const i = fn('getWindowInfo') ? api.getWindowInfo() : fn('getSystemInfoSync') ? api.getSystemInfoSync() : {};
+        w = i.windowWidth || i.screenWidth; h = i.windowHeight || i.screenHeight; r = i.pixelRatio || 1; sa = i.safeArea || null;
+      } else { w = g.innerWidth; h = g.innerHeight; r = g.devicePixelRatio || 1; }
+    } catch (e) {}
+    w = w || 375; h = h || 667;
+    const s = sa && sa.width ? sa : { left: 0, top: 0, right: w, bottom: h, width: w, height: h };
+    return { width: w, height: h, pixelRatio: r, safeArea: { left: s.left, top: s.top, right: s.right, bottom: s.bottom, width: s.width, height: s.height } };
+  }
+
+  return { name, CONFIG, load, save, rewardedAd, cancelAd, interstitialAd, cancelInterstitial, adShowing, track, events, share, vibrate, onShow, onHide, windowInfo };
 })();

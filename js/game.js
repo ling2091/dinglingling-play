@@ -1,14 +1,16 @@
 // Owner: development. Game state, turn flow, boosters, ads, collection, progress, analytics and input wiring.
-// Draws only through window.View (see CONTRACT.md); puzzle, chapter and progress rules come from window.Logic;
-// storage, ads, analytics and share go through window.Platform (js/platform.js); the view does vibration itself.
+// Draws only through View (see CONTRACT.md); puzzle, chapter and progress rules come from Logic;
+// storage, ads, analytics and share go through Platform (js/platform.js); the view does vibration itself.
+// Never touches the page: input arrives through View.onInput (CONTRACT.md "Input"), so the same file runs in a
+// browser and in a WeChat / Douyin mini game (no document there; globals live on GameGlobal).
 // Text is Chinese at the source (wind-chime words: 挂绳 cord, 风铃 bell, 礼盒 gift box).
 {
-const Lg = window.Logic;
-const LEVELS = window.LEVELS;
-const CHAPTERS = window.CHAPTERS || [{ bells: [0, 1, 2, 3, 4, 5, 6, 7] }];
-const V = window.View;
-const P = window.Platform;
-const $ = id => document.getElementById(id);
+const G0 = typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
+const Lg = G0.Logic;
+const LEVELS = G0.LEVELS;
+const CHAPTERS = G0.CHAPTERS || [{ bells: [0, 1, 2, 3, 4, 5, 6, 7] }];
+const V = G0.View;
+const P = G0.Platform;
 const KEY = 'teashop.v1';
 const KINDS = (V.TEAS && V.TEAS.length) || 8;          // bell kinds the view can draw
 const FREE = { undo: 1, hint: 1 };                     // free uses per level; after that, a rewarded ad
@@ -432,49 +434,51 @@ function pickScene(v) {
 }
 
 /* ---------- input ---------- */
-const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
-on('board', e => { const s = e.target.closest('.shelf'); if (s) tap(+s.dataset.i); });
-on('tUndo', undo);
-on('tHint', hint);
-on('tShelf', extra);
-on('tRestart', () => restart('button'));
-on('bLevels', levels);
-on('bAlbum', album);
-on('bMap', () => journeyMap());
-on('bGoals', () => goals());
-on('bSound', () => { prog.mute = !prog.mute; saveProg(); V.setMuted(prog.mute); V.wake(); });
-on('modal', e => { if (e.target === $('modal')) closeModal(); });
-on('card', e => {
-  const lv = e.target.closest('[data-lv]');
-  if (lv) {
+// The view finds what was tapped and calls these (CONTRACT.md "Input"); the game never reads the page.
+const input = {
+  tap: i => tap(i),                                    // cord / box i on the board
+  tool(name) {                                         // toolbar and header buttons
+    if (name === 'undo') return undo();
+    if (name === 'hint') return hint();
+    if (name === 'extra') return extra();
+    if (name === 'restart') return restart('button');
+    if (name === 'levels') return levels();
+    if (name === 'album') return album();
+    if (name === 'map') return journeyMap();
+    if (name === 'goals') return goals();
+    if (name === 'sound') { prog.mute = !prog.mute; saveProg(); V.setMuted(prog.mute); V.wake(); }
+  },
+  level(n) {                                           // a level picked in level select
     closeModal();
     // picking the level in progress again is a restart (so it costs the same)
-    if (S && +lv.dataset.lv === S.L && !S.won && S.moves) restart('select'); else play(+lv.dataset.lv, 'select');
-    return;
-  }
-  const sc = e.target.closest('[data-scene]'); if (sc) { pickScene(sc.dataset.scene); return; }
-  const el = e.target.closest('[data-act]'), a = el && el.dataset.act; if (!a) return;
-  if (a === 'chest') return chest(+el.dataset.ch);   // these keep their dialog open
-  if (a === 'goal') return goalPaid(Lg.claimGoal(prog, today(), +el.dataset.g), 'goal');
-  if (a === 'goalBox') return goalPaid(Lg.openGoalBox(prog, today()), 'goalBox');
-  if (a === 'goalDouble') return goalDouble();
-  if (a === 'share') { share(); return; }            // keeps the dialog open
-  if (a === 'double') { double(); return; }          // keeps the dialog open
-  if (a === 'payCoins' || a === 'payAd') { V.hide(); return payWith(a === 'payAd' ? 'ad' : 'coins'); }
-  if (a === 'dayCoins' || a === 'dayAd') { V.hide(); return dayPay(a === 'dayAd' ? 'ad' : 'coins'); }
-  closeModal();
-  if (a === 'album') return album();
-  if (a === 'next') return afterWin(() => play(Math.min(LEVELS.length, S.L + 1), 'next'));
-  if (a === 'replay') return afterWin(() => newGame(S.L, 'replay'));
-  if (a === 'restart') return restart('stuck');
-  if (a === 'extra') return extra();                   // stuck dialog: add a cord (video)
-  if (a === 'undo') return undo();
-  if (a === 'levels') return S && S.won ? afterWin(levels) : levels();
-});
-addEventListener('keydown', e => { if (e.key === 'Escape' && V.isOpen()) closeModal(); });
+    if (S && n === S.L && !S.won && S.moves) restart('select'); else play(n, 'select');
+  },
+  scene: id => pickScene(id),                          // a background in the album: number or 'auto'
+  act(a, n) {                                          // a dialog button; n = its number (chest, goal)
+    if (a === 'chest') return chest(n);                // these keep their dialog open
+    if (a === 'goal') return goalPaid(Lg.claimGoal(prog, today(), n), 'goal');
+    if (a === 'goalBox') return goalPaid(Lg.openGoalBox(prog, today()), 'goalBox');
+    if (a === 'goalDouble') return goalDouble();
+    if (a === 'share') { share(); return; }            // keeps the dialog open
+    if (a === 'double') { double(); return; }          // keeps the dialog open
+    if (a === 'payCoins' || a === 'payAd') { V.hide(); return payWith(a === 'payAd' ? 'ad' : 'coins'); }
+    if (a === 'dayCoins' || a === 'dayAd') { V.hide(); return dayPay(a === 'dayAd' ? 'ad' : 'coins'); }
+    closeModal();
+    if (a === 'album') return album();
+    if (a === 'next') return afterWin(() => play(Math.min(LEVELS.length, S.L + 1), 'next'));
+    if (a === 'replay') return afterWin(() => newGame(S.L, 'replay'));
+    if (a === 'restart') return restart('stuck');
+    if (a === 'extra') return extra();                 // stuck dialog: add a cord (video)
+    if (a === 'undo') return undo();
+    if (a === 'levels') return S && S.won ? afterWin(levels) : levels();
+  },
+  close: () => closeModal()                            // backdrop, Escape, a close button
+};
+V.onInput(input);
 
 /* ---------- boot ---------- */
-window.claude?.hot?.snapshot?.(() => ({ S: S && { ...S, hm: null, sel: -1 } }));
+const hot = G0.claude && G0.claude.hot;               // Claude preview hot reload (web only)
+hot?.snapshot?.(() => ({ S: S && { ...S, hm: null, sel: -1 } }));
 function start(d) {
   V.setMuted(prog.mute);
   saveProg();                                          // writes the filled-in album for old saves
@@ -482,5 +486,6 @@ function start(d) {
   if (d && d.S && Array.isArray(d.S.sh) && d.S.L <= LEVELS.length) { S = d.S; setScene(); draw(); if (S.won) win(); }
   else newGame(prog.last, 'start');
 }
-window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+P.onHide?.(() => saveProg());                        // mini games: the player may leave and never come back
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }

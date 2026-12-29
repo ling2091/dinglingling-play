@@ -1,5 +1,5 @@
 // Owner: development. Pure puzzle rules: no DOM. Shelves here are arrays of tea indexes, bottom first.
-window.Logic = (() => {
+(typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).Logic = (() => {   // no DOM: also runs in mini games and Node
   const CAP = 4;
   const runLen = x => { if (!x.length) return 0; const t = x[x.length - 1]; let r = 1; while (r < x.length && x[x.length - 1 - r] === t) r++; return r; };
   // The gold bell (金铃, cfg.gold): one extra bell, GOLD in boards and cup.c in the game (bell kinds stay below it).
@@ -298,7 +298,7 @@ window.Logic = (() => {
   const makeLevel = (cfg, L, pal) => { const l = level(cfg, L, pal); return l ? l.sh : null; };
 
   /* ---------- Chapters, bell kinds and the collection ----------
-     chapters = window.CHAPTERS (js/levels.js): [{bells: [kind, ...]}, ...], 10 levels each.
+     chapters = CHAPTERS (js/levels.js): [{bells: [kind, ...]}, ...], 10 levels each.
      kinds = how many bell kinds the view can draw (View.TEAS.length); kinds the view lacks are left out. */
   const PER_CHAPTER = 10;
   const chapterOf = L => Math.max(0, Math.floor((L - 1) / PER_CHAPTER));

@@ -409,7 +409,7 @@ body.home .app{visibility:hidden}
 
 /* short phones (16:9): tighter chrome so the cords get the room */
 @media(max-height:700px){header{padding-top:calc(8px + env(safe-area-inset-top))}.hbtn{width:40px;height:40px}
-  .orders{margin-top:6px;min-height:54px}.orders li.o img{width:30px;height:34px}.tip{font-size:12px;margin-top:6px;padding:3px 10px}
+  .orders{margin-top:6px;min-height:54px}.tip{font-size:12px;margin-top:6px;padding:3px 10px}
   .tools{padding-top:8px;padding-bottom:calc(9px + env(safe-area-inset-bottom))}.tools button{min-height:50px;font-size:13px}.tools button svg{width:22px;height:22px}}
 
 /* Reduced motion ("calm"): nothing sways, swings, slides, bounces or falls, but feedback stays as short fades and glows.
