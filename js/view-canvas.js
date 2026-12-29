@@ -1246,7 +1246,10 @@ window.View = (() => {
     lines.forEach((l, k) => txt(l, x + w / 2, y + 5 + 9 + k * 18, { size: 13, font: SYS, color: '#4a2a3a' }));
   }
   // badge on a tool: a red number, a blue video mark (with cords left), or a coin price
+  // No rewarded-ad unit yet: every video offer becomes a free claim, with no video icon or badge.
+  const freeAd = () => !(typeof Platform !== 'undefined' && typeof Platform.hasRewardedAd === 'function' && Platform.hasRewardedAd());
   function badge(x, y, kind, val) {
+    if (kind === 'ad' && freeAd()) { if (!val) return; kind = 'n'; }
     if (kind === 'n') {
       const s = String(val); g.font = font(12, NUM, 600); const w = Math.max(22, g.measureText(s).width + 12);
       g.save(); g.shadowColor = '#0003'; g.shadowOffsetY = 2; rr(x - w / 2, y - 11, w, 22, 11); g.fillStyle = '#d6493a'; g.fill(); g.restore();
@@ -1488,7 +1491,7 @@ window.View = (() => {
       hit({ x, y: yy, w, h: shh }, () => { closeStart(); btn(to); }, { id });
     });
     // the note
-    g.font = font(12, SYS); const nt = '试玩版：广告为占位演示，进度只保存在本机。', nw = Math.min(W - 40, g.measureText(nt).width + 20);
+    g.font = font(12, SYS); const nt = freeAd() ? '试玩版：进度只保存在本机。' : '试玩版：广告为占位演示，进度只保存在本机。', nw = Math.min(W - 40, g.measureText(nt).width + 20);
     rr((W - nw) / 2, noteY, nw, 22, 8); g.fillStyle = 'rgba(250,240,222,.55)'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#d9b878'; g.stroke();
     txt(nt, W / 2, noteY + 11, { size: 12, font: SYS, color: '#4a2a3a', maxW: nw - 16 });
     g.restore();
@@ -1763,10 +1766,10 @@ window.View = (() => {
         g.restore();
         if (W2.dbl) {
           const q = clamp((age - 2450) / 450, 0, 1); if (q <= 0) return;
-          g.font = font(15, CUTE); const lab = '看视频，铜钱翻倍', bw = g.measureText(lab).width + 46, bx = x + (w - bw) / 2, by = y + 34, pr = isPressed('dbl');
+          const fr = freeAd(); g.font = font(15, CUTE); const lab = fr ? '免费领取双倍铜钱' : '看视频，铜钱翻倍', bw = g.measureText(lab).width + (fr ? 32 : 46), bx = x + (w - bw) / 2, by = y + 34, pr = isPressed('dbl');
           g.save(); g.globalAlpha = Math.min(1, q * 2); g.translate(bx + bw / 2, by + 16 + (pr ? 2 : 0)); g.scale(E.pop(q), E.pop(q)); g.translate(-bw / 2, -16);
-          g.shadowColor = '#1d4f9e'; g.shadowOffsetY = pr ? 1 : 3; rr(0, 0, bw, 32, 16); const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, '#4a8ff0'); gr.addColorStop(1, '#2a6fd6'); g.fillStyle = gr; g.fill(); g.shadowColor = 'transparent';
-          ICON.play(18, 16, 12, '#fff'); txt(lab, 30, 17, { size: 15, align: 'left', color: '#fff' });
+          g.shadowColor = fr ? '#a8352a' : '#1d4f9e'; g.shadowOffsetY = pr ? 1 : 3; rr(0, 0, bw, 32, 16); const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, fr ? '#f37a5c' : '#4a8ff0'); gr.addColorStop(1, fr ? '#d9473a' : '#2a6fd6'); g.fillStyle = gr; g.fill(); g.shadowColor = 'transparent';
+          if (fr) txt(lab, bw / 2, 17, { size: 15, color: '#fff' }); else { ICON.play(18, 16, 12, '#fff'); txt(lab, 30, 17, { size: 15, align: 'left', color: '#fff' }); }
           g.restore();
           hit({ x: bx, y: by, w: bw, h: 32 }, () => act({ act: 'double' }), { id: 'dbl' });
         }
@@ -1960,14 +1963,15 @@ window.View = (() => {
   }
   function pay(o) {
     const title = { hint: '再要一次提示', undo: '再撤销一步', extra: '加一根挂绳' }[o.booster] || `要${tr(o.what || '')}`;
-    const lead = (o.booster === 'extra' ? '多一根空挂绳，就有地方腾挪了。' : '免费的次数用完了。') + '\n看段短视频，或者用铜钱换。';
+    const fr = freeAd(), lead = (o.booster === 'extra' ? '多一根空挂绳，就有地方腾挪了。' : '免费的次数用完了。') + (fr ? '\n可以免费领取，也可以用铜钱换。' : '\n看段短视频，或者用铜钱换。');
     openCard({ cls: 'pay', title, blocks: [B.p(lead), costLine(o), B.gap(8),
-      B.row([{ label: '用铜钱', alt: true, act: 'payCoins', disabled: !o.enough, badge: ['coin', o.cost] }, { label: '看视频', act: 'payAd', badge: ['ad', 0] }]),
+      B.row([{ label: '用铜钱', alt: true, act: 'payCoins', disabled: !o.enough, badge: ['coin', o.cost] }, { label: fr ? '免费领取' : '看视频', act: 'payAd', badge: fr ? null : ['ad', 0] }]),
       B.lnks([{ label: '不用了', act: 'close' }])] });
   }
   function daily(o) {
-    openCard({ cls: 'pay', title: '今天玩够啦', blocks: [B.p(`今天的 ${o.limit} 个新关卡玩过了，明天再送 ${o.limit} 关。\n现在就想玩第 ${o.level} 关？看段视频或用铜钱换。`), costLine(o), B.gap(8),
-      B.row([{ label: '用铜钱', alt: true, act: 'dayCoins', disabled: !o.enough, badge: ['coin', o.cost] }, { label: '看视频', act: 'dayAd', badge: ['ad', 0] }]),
+    const fr = freeAd();
+    openCard({ cls: 'pay', title: '今天玩够啦', blocks: [B.p(`今天的 ${o.limit} 个新关卡玩过了，明天再送 ${o.limit} 关。\n现在就想玩第 ${o.level} 关？${fr ? '可以免费领取，也可以用铜钱换。' : '看段视频或用铜钱换。'}`), costLine(o), B.gap(8),
+      B.row([{ label: '用铜钱', alt: true, act: 'dayCoins', disabled: !o.enough, badge: ['coin', o.cost] }, { label: fr ? '免费领取' : '看视频', act: 'dayAd', badge: fr ? null : ['ad', 0] }]),
       B.lnks([{ label: '明天再玩', act: 'close' }])] });
   }
 
@@ -2229,12 +2233,12 @@ window.View = (() => {
       const bob = b.ready && !b.got && !reduce ? Math.sin(t / 1100 * Math.PI * 2) * 2 : 0;
       pic(CH + (b.got ? 'gift-open' : 'gift-closed'), x + 10, y + 9 + bob, 46, 46 * (b.got ? 230 : 249) / 256);
       const boxT = b.got ? '礼盒已打开' : b.ready ? '今日礼盒到啦' : '三个都领完，开礼盒';
-      const boxS = b.got ? (o.canDouble ? `看视频再得 ${b.coins} 铜钱` : `得到 ${b.coins} 铜钱`) : `${b.coins} 铜钱`;
+      const boxS = b.got ? (o.canDouble ? `${freeAd() ? '免费再得' : '看视频再得'} ${b.coins} 铜钱` : `得到 ${b.coins} 铜钱`) : `${b.coins} 铜钱`;
       const tw = w - 66 - 100;
       txt(boxT, x + 66, y + 24, { size: 15, align: 'left', color: '#6a4a32', maxW: tw });
       txt(boxS, x + 66, y + 44, { size: 12, font: SYS, align: 'left', color: '#8a7258', maxW: tw });
       const rx = x + w - 10 - 44, rcy = y + h / 2;
-      if (b.got) { if (o.canDouble) gbtn(rx, rcy, '翻倍', { act: 'goalDouble', ad: true }); else txt('明天再来', rx, rcy + 1, { size: 14, color: '#5c9a6a' }); }
+      if (b.got) { if (o.canDouble) { if (freeAd()) gbtn(rx - 8, rcy, '免费领取', { act: 'goalDouble' }); else gbtn(rx, rcy, '翻倍', { act: 'goalDouble', ad: true }); } else txt('明天再来', rx, rcy + 1, { size: 14, color: '#5c9a6a' }); }
       else if (b.ready) gbtn(rx, rcy, '开礼盒', { act: 'goalBox' });
       else txt(`${nGot} / ${o.list.length}`, rx, rcy + 1, { size: 14, color: '#9a7a5a' });
     });

@@ -5,9 +5,12 @@
 // Loaded after view.js and before game.js. The game only talks to Platform:
 //   Platform.name                       'web' | 'wechat' | 'douyin' | 'taptap'
 //   Platform.load(key) / save(key, obj) JSON progress storage (never throws; load returns null if missing or broken)
+//   Platform.hasRewardedAd()            true only when a real rewarded video can play: a mini game with an ad unit id
+//                                       in CONFIG.adUnit. Web: false (add ?ads to the address to test the placeholder).
 //   Platform.rewardedAd(what)           Promise -> 'reward' (watched to the end) | 'closed' (closed early) | 'error' (failed / no fill)
+//                                       | 'free' (no real ad: hasRewardedAd() false; the offer is a free claim, granted at once)
 //   Platform.cancelAd()                 web only: the player closed the placeholder ad dialog (resolves 'closed')
-//   Platform.interstitialAd(what)       Promise -> 'shown' | 'error' | 'busy' | 'none' (web without View.interstitial)
+//   Platform.interstitialAd(what)       Promise -> 'shown' | 'error' | 'busy' | 'none' (web: no fake ads unless ?ads)
 //   Platform.cancelInterstitial()       web only: the player closed the placeholder interstitial
 //   Platform.adShowing()                true while an ad is open
 //   Platform.track(event, data)         analytics event (see "analytics" below); Platform.events() = recent events
@@ -82,6 +85,10 @@
   const events = () => log.slice();
 
   /* ---------- ads (one at a time) ---------- */
+  // No ad unit yet (WeChat 流量主 opens only after launch with 100+ users) or the web: every rewarded offer is a free
+  // claim (免费领取): rewardedAd resolves 'free' at once, no placeholder dialog. Filling in an id switches back.
+  const webAds = (() => { try { return /[?&]ads\b/.test(g.location.search); } catch (e) { return false; } })();
+  const hasRewardedAd = () => api ? !!CONFIG.adUnit[name] && fn('createRewardedVideoAd') : webAds;
   // Ad events tracked here: ad_request, ad_show, ad_complete, ad_skip (closed early), ad_error, with {type, what}.
   let pending = null, pendType = '', since = 0, webTimer = 0;   // resolve function of the ad on screen
   const finish = (r, type) => {
@@ -129,6 +136,7 @@
   // Rewarded video. Resolves 'reward' (watched to the end) | 'closed' (closed early) | 'error' | 'busy'.
   // web: placeholder dialog from the view; reward after it runs to the end, nothing if closed early.
   function rewardedAd(what) {
+    if (!hasRewardedAd()) { track('reward_free', { what }); return Promise.resolve('free'); }
     track('ad_request', { type: 'rewarded', what });
     return begin('rewarded', () => {
       if (api) return nativeShow('rewarded');
@@ -146,7 +154,7 @@
   //   Douyin: not in the first 30 s, 60 s between interstitials, 60 s after a rewarded video; one show per instance;
   //   TapTap: no hard rule, recommends at most one every 3 minutes.
   function interstitialAd(what = 'interstitial') {
-    if (!api && !(g.View && typeof g.View.interstitial === 'function')) return Promise.resolve('none');
+    if (!api && !(webAds && g.View && typeof g.View.interstitial === 'function')) return Promise.resolve('none');   // web: only with ?ads
     track('ad_request', { type: 'interstitial', what });
     return begin('interstitial', () => {
       if (api) return nativeShow('interstitial');
@@ -232,5 +240,5 @@
     return { width: w, height: h, pixelRatio: r, safeArea: { left: s.left, top: s.top, right: s.right, bottom: s.bottom, width: s.width, height: s.height } };
   }
 
-  return { name, CONFIG, load, save, rewardedAd, cancelAd, interstitialAd, cancelInterstitial, adShowing, track, events, share, vibrate, onShow, onHide, windowInfo };
+  return { name, CONFIG, load, save, rewardedAd, cancelAd, interstitialAd, cancelInterstitial, adShowing, track, events, share, vibrate, onShow, onHide, windowInfo, hasRewardedAd };
 })();

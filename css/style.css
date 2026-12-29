@@ -467,6 +467,8 @@ body.home .app{visibility:hidden}
 .dbl{display:inline-flex;align-items:center;gap:6px;margin:4px auto 8px;padding:7px 16px 7px 12px;border:0;border-radius:999px;background:linear-gradient(#4a8ff0,#2a6fd6);color:#fff;
   font:400 15px/1.1 "ZCOOL KuaiLe","PingFang SC",sans-serif;letter-spacing:.04em;box-shadow:0 3px 0 #1d4f9e,0 5px 8px #1b143044;cursor:pointer}
 .dbl svg{width:12px;height:12px}
+.dbl.free{padding:7px 16px;background:linear-gradient(#f37a5c,#d9473a);box-shadow:0 3px 0 #a8352a,0 5px 8px #1b143044}
+.dbl.free:active{box-shadow:0 1px 0 #a8352a}
 .dbl:active{translate:0 2px;box-shadow:0 1px 0 #1d4f9e}
 .card.win:not(.again) .dbl{animation:coinin .45s cubic-bezier(.3,1.6,.5,1) 2.45s both}
 .card.again,.card.again .cele img,.card.again .st.on,.card.again .st.on::after{animation:none!important}

@@ -26,6 +26,9 @@ window.View = (() => {
   const XICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const MAPICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5z"/><path d="M5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2"/><path d="M8 15c2-4 4 0 6-4" stroke-dasharray="2 2.5"/></svg>';
   const ADICON = '<svg viewBox="0 0 10 10" aria-label="看视频"><path d="M2 1l7 4-7 4z" fill="currentColor"/></svg>';
+  // No rewarded-ad unit yet (always on the web): every video offer becomes a free claim, with no video icon.
+  const freeAd = () => !(typeof Platform !== 'undefined' && typeof Platform.hasRewardedAd === 'function' && Platform.hasRewardedAd());
+  const AD_ICON = () => freeAd() ? '' : ADICON;
   const SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3"/></svg>';
   const LOCK = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
   const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/></svg>';
@@ -309,18 +312,21 @@ window.View = (() => {
     // video icon + how many cords can still be added this level (2, then 1)
     const maxX = typeof Logic !== 'undefined' && Logic.MAX_EXTRA || 1;
     const leftX = S.extra ? 0 : Math.max(0, maxX - (S.extras || 0));
-    if ($('nShelf').dataset.left !== String(leftX)) {
-      $('nShelf').dataset.left = leftX;
-      $('nShelf').innerHTML = ADICON + (maxX > 1 && leftX ? `<b class="nx">${leftX}</b>` : '');
+    const free = freeAd(), sKey = leftX + (free ? 'f' : 'v');
+    if ($('nShelf').dataset.left !== sKey) {
+      $('nShelf').dataset.left = sKey;
+      $('nShelf').className = free ? 'badge' : 'badge ad';
+      $('nShelf').innerHTML = free ? (maxX > 1 && leftX ? String(leftX) : '') : ADICON + (maxX > 1 && leftX ? `<b class="nx">${leftX}</b>` : '');
     }
+    if (free && !(maxX > 1 && leftX)) $('nShelf').hidden = true;
     $('tShelf').setAttribute('aria-label', leftX ? `加挂绳，这一关还能加 ${leftX} 根` : '加挂绳，这一关不能再加了');
     purse(S.coins);
     // restart: free before the first move (and after a win), otherwise coins, or a video when the purse is short
     const rb = $('nRestart'), cost = S.restartCost, paid = cost > 0 && S.coins !== undefined && S.moves > 0 && !S.won;
-    rb.hidden = !paid;
+    rb.hidden = !paid || (S.coins < cost && free);
     if (paid && S.coins >= cost) { rb.className = 'badge coin'; rb.innerHTML = COIN + cost; }
     else if (paid) { rb.className = 'badge ad'; rb.innerHTML = ADICON; }
-    $('tRestart').setAttribute('aria-label', !paid ? '重来' : S.coins >= cost ? `重来，花 ${cost} 铜钱` : '重来，看段视频');
+    $('tRestart').setAttribute('aria-label', !paid ? '重来' : S.coins >= cost ? `重来，花 ${cost} 铜钱` : free ? '重来' : '重来，看段视频');
     // dead end (S.dead): light up what gets the player out - the add-cord button, else undo, else restart
     const fix = S.dead && !S.won ? S.dead.fix : '';
     const help = fix === 'extra' && !S.extra ? 'tShelf' : fix ? (S.hist.length ? 'tUndo' : 'tRestart') : '';
@@ -368,7 +374,10 @@ window.View = (() => {
     setTimeout(() => { cancelAnimationFrame(raf); tot.textContent = to; }, 1050);   // frames stop while hidden
     tone(PENTA[5] * 2, .5, .04, [[1, 1], [2.7, .2]], 'sine', 0); tone(PENTA[7] * 2, .6, .04, [[1, 1], [2.7, .2]], 'sine', .12);
   }
-  function setBadge(id, n) { const e = $(id); if (n > 0) { e.textContent = n; e.className = 'badge'; } else { e.innerHTML = ADICON; e.className = 'badge ad'; } }
+  function setBadge(id, n) {
+    const e = $(id); e.hidden = n <= 0 && freeAd();
+    if (n > 0) { e.textContent = n; e.className = 'badge'; } else { e.innerHTML = ADICON; e.className = 'badge ad'; }
+  }
   // Clears the board so the next render() draws a new level (bells drop in, no move animations).
   function resetBoard() {
     timers.forEach(clearTimeout); timers = [];
@@ -881,7 +890,7 @@ window.View = (() => {
     const gain = again && coinGain && performance.now() - coinGain.t < 20000 ? coinGain : null; coinGain = null;
     const earned = info.coins || 0, doubled = again && !info.canDouble && earned > 0;
     const coinLine = info.coins === undefined ? '' : `<p class="coinl${doubled ? ' x2' : ''}" aria-label="得到 ${doubled ? earned * 2 : earned} 铜钱，现在共有 ${info.total} 铜钱"><span class="cg">${COIN}+<b>${doubled ? earned * 2 : earned}</b><i>翻倍</i></span><small>钱袋 <b>${gain ? info.total - gain.gained : info.total}</b></small></p>
-      ${info.canDouble ? `<button class="dbl" data-act="double">${ADICON}看视频，铜钱翻倍</button>` : ''}`;
+      ${info.canDouble ? (freeAd() ? `<button class="dbl free" data-act="double">免费领取双倍铜钱</button>` : `<button class="dbl" data-act="double">${ADICON}看视频，铜钱翻倍</button>`) : ''}`;
     const pet = reduce ? '' : Array.from({ length: 10 }, (_, k) => `<i class="pt" style="left:${5 + k * 9.6}%;background:${PETALS[k % PETALS.length]};--t:${4.2 + (k * 7 % 5) * .5}s;--d:${(k * .53) % 3}s;--x:${k % 2 ? 26 : -22}px"></i>`).join('');
     show(`<div class="leaves" aria-hidden="true">${pet}</div>
       <div class="cele" aria-hidden="true"><img src="${IMG}gift-closed.webp" alt=""></div>
@@ -1026,24 +1035,26 @@ window.View = (() => {
     const lead = o.booster === 'extra' ? '多一根空挂绳，就有地方腾挪了。' : '免费的次数用完了。';
     const purseLine = o.enough ? `<p class="small cost">${COIN}花 ${o.cost} 铜钱（钱袋里有 ${o.coins}）</p>`
       : `<p class="small cost">${COIN}铜钱不够（要 ${o.cost}，只有 ${o.coins}）</p>`;
-    show(`<h2>${title}</h2><p>${lead}<br>看段短视频，或者用铜钱换。</p>${purseLine}
-      <div class="row"><button class="pbtn alt" data-act="payCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="payAd" aria-label="看段视频">看视频</button></div>
+    const free = freeAd();
+    show(`<h2>${title}</h2><p>${lead}<br>${free ? '可以免费领取，也可以用铜钱换。' : '看段短视频，或者用铜钱换。'}</p>${purseLine}
+      <div class="row"><button class="pbtn alt" data-act="payCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="payAd" aria-label="${free ? '免费领取' : '看段视频'}">${free ? '免费领取' : '看视频'}</button></div>
       <button class="lnk" data-act="close">不用了</button>`, 'pay');
     const c = $('card'), cb = c.querySelector('[data-act="payCoins"]'), ab = c.querySelector('[data-act="payAd"]');
     cb.insertAdjacentHTML('beforeend', `<span class="badge coin" aria-hidden="true">${COIN}${o.cost}</span>`);
-    ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
+    if (!free) ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
     if (!o.enough) ab.focus({ preventScroll: true });
   }
   // Today's free new levels are used up. o: {level, limit, cost, coins, enough}. Closing opens nothing.
   function daily(o) {
     const purseLine = o.enough ? `<p class="small cost">${COIN}花 ${o.cost} 铜钱（钱袋里有 ${o.coins}）</p>`
       : `<p class="small cost">${COIN}铜钱不够（要 ${o.cost}，只有 ${o.coins}）</p>`;
-    show(`<h2>今天玩够啦</h2><p>今天的 ${o.limit} 个新关卡玩过了，明天再送 ${o.limit} 关。<br>现在就想玩第 ${o.level} 关？看段视频或用铜钱换。</p>${purseLine}
-      <div class="row"><button class="pbtn alt" data-act="dayCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱开第 ${o.level} 关${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="dayAd" aria-label="看段视频，开第 ${o.level} 关">看视频</button></div>
+    const free = freeAd();
+    show(`<h2>今天玩够啦</h2><p>今天的 ${o.limit} 个新关卡玩过了，明天再送 ${o.limit} 关。<br>现在就想玩第 ${o.level} 关？${free ? '可以免费领取，也可以用铜钱换。' : '看段视频或用铜钱换。'}</p>${purseLine}
+      <div class="row"><button class="pbtn alt" data-act="dayCoins" ${o.enough ? '' : 'disabled'} aria-label="花 ${o.cost} 铜钱开第 ${o.level} 关${o.enough ? '' : '，铜钱不够'}">用铜钱</button><button class="pbtn" data-act="dayAd" aria-label="${free ? '免费领取' : '看段视频'}，开第 ${o.level} 关">${free ? '免费领取' : '看视频'}</button></div>
       <button class="lnk" data-act="close">明天再玩</button>`, 'pay');
     const c = $('card'), cb = c.querySelector('[data-act="dayCoins"]'), ab = c.querySelector('[data-act="dayAd"]');
     cb.insertAdjacentHTML('beforeend', `<span class="badge coin" aria-hidden="true">${COIN}${o.cost}</span>`);
-    ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
+    if (!free) ab.insertAdjacentHTML('beforeend', `<span class="badge ad" aria-hidden="true">${ADICON}</span>`);
     if (!o.enough) ab.focus({ preventScroll: true });
   }
   // o: {count, unlocked, stars: {level: n}, current}
@@ -1199,10 +1210,10 @@ window.View = (() => {
         <span class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></span><small>${have} / ${g.need}</small></div>${right}</li>`;
     }).join('');
     const b = o.box || {}, nGot = o.list.filter(g => g.got).length;
-    const boxAct = b.got ? (o.canDouble ? `<button class="gbtn" data-act="goalDouble" aria-label="看段视频，再得 ${b.coins} 铜钱">${ADICON}翻倍</button>` : `<span class="gok">明天再来</span>`)
+    const boxAct = b.got ? (o.canDouble ? (freeAd() ? `<button class="gbtn" data-act="goalDouble" aria-label="免费再得 ${b.coins} 铜钱">免费领取</button>` : `<button class="gbtn" data-act="goalDouble" aria-label="看段视频，再得 ${b.coins} 铜钱">${ADICON}翻倍</button>`) : `<span class="gok">明天再来</span>`)
       : b.ready ? `<button class="gbtn" data-act="goalBox">开礼盒</button>` : `<span class="gc">${nGot} / ${o.list.length}</span>`;
     const boxT = b.got ? '礼盒已打开' : b.ready ? '今日礼盒到啦' : '三个都领完，开礼盒';
-    const boxS = b.got ? (o.canDouble ? `看视频再得${COIN}${b.coins}` : `得到${COIN}${b.coins}`) : `${COIN}${b.coins}`;
+    const boxS = b.got ? (o.canDouble ? `${freeAd() ? '免费再得' : '看视频再得'}${COIN}${b.coins}` : `得到${COIN}${b.coins}`) : `${COIN}${b.coins}`;
     show(`<h2>今日小目标</h2><p class="small">每天零点换一组新目标</p><ul class="gl">${rows}</ul>
       <div class="gbox${b.ready && !b.got ? ' ready' : ''}${b.got ? ' got' : ''}"><img src="assets/img/chime/gift-${b.got ? 'open' : 'closed'}.webp" alt="">
         <div class="gt"><b>${boxT}</b><small>${boxS}</small></div>${boxAct}</div>

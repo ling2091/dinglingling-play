@@ -1,1 +1,1 @@
-origin/main 4ccf812 2026-12-29 10:32 Canvas view for the WeChat mini game, shared view data, input through View.onInput
+origin/main 084c16f 2026-12-29 11:36 Free claims in the views: 免费领取 instead of video offers

@@ -260,6 +260,8 @@ function afterWin(go) {
 
 /* ---------- boosters ---------- */
 // Shows a rewarded ad; grant() runs only if it was watched to the end (or, with AD_ERROR_GRANTS, if it failed).
+// With no real ad (Platform.hasRewardedAd() false: no ad unit yet, or the web) the offer is a free claim: 'free'
+// grants at once.
 // The level is remembered so a reward never lands on a different level than the one that asked for it.
 // afterWin: the reward is for the win dialog (double coins), so a won level is fine.
 // after(r) runs once the ad is over, whatever happened.
@@ -272,7 +274,7 @@ function ad(what, booster, grant, afterWin = false, after = null) {
   });
   function handle(r) {
     if (!S || S.L !== L || S.won !== afterWin) return;
-    if (r === 'reward') { track('booster_use', { booster, via: 'ad' }); grant(); }
+    if (r === 'reward' || r === 'free') { track('booster_use', { booster, via: r === 'free' ? 'free_claim' : 'ad' }); grant(); }
     else if (r === 'error') {
       if (AD_ERROR_GRANTS) { track('booster_use', { booster, via: 'ad_error' }); grant(); V.toast('暂时没有可播放的视频，这次本店送你。'); }
       else V.toast('暂时没有可播放的视频，请稍后再试。');
@@ -288,7 +290,7 @@ function play(L, how) {
   const cost = Lg.DAILY.coins;
   dayPending = { L, how };
   track('daily_limit', { level: L, coins: prog.coins });
-  if (typeof V.daily === 'function') V.daily({ level: L, limit: Lg.DAILY.free, cost, coins: prog.coins, enough: prog.coins >= cost });
+  if (typeof V.daily === 'function') V.daily({ level: L, limit: Lg.DAILY.free, cost, coins: prog.coins, enough: prog.coins >= cost, free: !P.hasRewardedAd() });
   else dayPay('ad');
 }
 function dayPay(how) {
@@ -296,14 +298,14 @@ function dayPay(how) {
   if (!p) return;
   const open = via => { Lg.ticket(prog, p.L, today()); saveProg(); track('daily_unlock', { level: p.L, via }); newGame(p.L, p.how); };
   if (how === 'coins') {
-    if (!Lg.spend(prog, Lg.DAILY.coins)) { V.toast('铜钱不够，可以看视频。'); return; }
+    if (!Lg.spend(prog, Lg.DAILY.coins)) { V.toast(P.hasRewardedAd() ? '铜钱不够，可以看视频。' : '铜钱不够，可以免费领取。'); return; }
     track('coins_spend', { amount: Lg.DAILY.coins, why: 'daily', total: prog.coins });
     return open('coins');
   }
   if (P.adShowing()) return;
   P.rewardedAd('多玩一关').then(r => {
     if (r === 'reward' || r === 'closed') ads.lastRewarded = Date.now();
-    if (r === 'reward') open('ad');
+    if (r === 'reward' || r === 'free') open(r === 'free' ? 'free_claim' : 'ad');
     else if (r === 'error') {
       if (AD_ERROR_GRANTS) { open('ad_error'); V.toast('暂时没有可播放的视频，这次本店送你。'); }
       else V.toast('暂时没有可播放的视频，请稍后再试。');
@@ -317,13 +319,13 @@ function boost(what, booster, grant) {
   const cost = Lg.COINS.buy[booster];
   if (typeof V.pay !== 'function') return ad(what, booster, grant);
   pending = { what, booster, grant, cost, L: S.L };
-  V.pay({ what, booster, cost, coins: prog.coins, enough: prog.coins >= cost });
+  V.pay({ what, booster, cost, coins: prog.coins, enough: prog.coins >= cost, free: !P.hasRewardedAd() });
 }
 function payWith(how) {
   const p = pending; pending = null;
   if (!p || !S || S.L !== p.L || S.won) return;
   if (how === 'ad') return ad(p.what, p.booster, p.grant);
-  if (!Lg.spend(prog, p.cost)) { V.toast('铜钱不够，可以看视频。'); return; }
+  if (!Lg.spend(prog, p.cost)) { V.toast(P.hasRewardedAd() ? '铜钱不够，可以看视频。' : '铜钱不够，可以免费领取。'); return; }
   saveProg(); track('booster_use', { booster: p.booster, via: 'coins', cost: p.cost });
   track('coins_spend', { amount: p.cost, why: p.booster, total: prog.coins }); p.grant(); draw();
 }
