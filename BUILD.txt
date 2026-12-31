@@ -1,1 +1,1 @@
-origin/main 1bf2958 2026-12-31 11:00 Fix portrait styles lost after the landscape block; TapTap store images
+origin/main 7dc46ff 2026-12-31 11:21 Hide hairline seams in dialog frames at 125%/150% display scaling

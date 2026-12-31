@@ -268,8 +268,9 @@ header{position:relative;z-index:2;padding:calc(10px + env(safe-area-inset-top))
 .modal[hidden]{display:none}
 @keyframes fade{from{opacity:0}}
 /* the dialog: a pink cloud-and-blossom frame (assets/img/ui/panel.webp). Only its plain rim and plain cream middle
-   stretch with the dialog's size; the four decorated corners keep their shape. */
-.card{position:relative;isolation:isolate;background:none;color:var(--ink);border:1px solid transparent;border-image:url(../assets/img/ui/panel.webp) 72 108 90 108 fill / 36px 54px 45px 54px stretch;padding:34px 26px 34px;width:min(100%,350px);text-align:center;filter:drop-shadow(0 18px 26px #1b143088);animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
+   stretch with the dialog's size; the four decorated corners keep their shape. The cream layer underneath covers the
+   hairline gaps browsers leave between the nine slices at 125%/150% display scaling (it stays inside the rim art). */
+.card{position:relative;isolation:isolate;background:linear-gradient(#faeddb,#faeddb) 20px 22px/calc(100% - 40px) calc(100% - 34px) no-repeat;color:var(--ink);border:1px solid transparent;border-image:url(../assets/img/ui/panel.webp) 72 108 90 108 fill / 36px 54px 45px 54px stretch;padding:34px 26px 34px;width:min(100%,350px);text-align:center;filter:drop-shadow(0 18px 26px #1b143088);animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
 @keyframes pop{from{scale:.86;opacity:0}}
 /* the title sits on a coral ribbon that rides over the top edge of the frame */
 .card h2{width:216px;aspect-ratio:440/138;margin:-62px auto 8px;padding:0;background:url(../assets/img/ui/ribbon.webp) 0 0/100% 100% no-repeat}
