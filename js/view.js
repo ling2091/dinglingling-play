@@ -1083,8 +1083,10 @@ window.View = (() => {
   /* ---------- album: every bell kind and background, collected or not ----------
      o: {bells: [{id, got, chapter}], scenes: [{id, got}], scene, auto}. A collected background is a
      [data-scene="N"] button; [data-scene="auto"] follows the chapter. The game re-opens the album after a pick. */
+  let albTab = 0;   // 0 bells, 1 backgrounds
   function album(o) {
     const again = isOpen() && $('card').classList.contains('album'), keep = again ? $('card').querySelector('.alb').scrollTop : 0;
+    if (!again) albTab = 0;
     const nb = o.bells.filter(b => b.got).length, ns = o.scenes.filter(x => x.got).length;
     const bells = o.bells.filter(b => TEAS[b.id]).map(b => b.got
       ? `<li><button class="ab" data-k="${b.id}" aria-label="${TEAS[b.id].z}${TEAS[b.id].s ? '，出处：' + TEAS[b.id].s : ''}">${bellImg(b.id, 0)}<span>${TEAS[b.id].z}</span></button></li>`
@@ -1095,12 +1097,21 @@ window.View = (() => {
         ? `<button class="as${on ? ' on' : ''}" data-scene="${x.id}" aria-pressed="${on}" aria-label="背景：${name}${on ? '，使用中' : ''}"><img src="${SCN}thumb-${x.id}.webp" alt=""><span>${name}</span>${on ? '<em>使用中</em>' : ''}</button>`
         : `<div class="as no" aria-label="背景：未解锁，第${CHN[x.id] || x.id + 1}章"><img src="${SCN}thumb-${x.id}.webp" alt="">${LOCK}<span>第${CHN[x.id] || x.id + 1}章解锁</span></div>`;
     }).join('');
-    show(`<h2>图鉴</h2><div class="alb">
-      <h3>风铃<small>${nb} / ${o.bells.length}</small></h3><p class="abi" aria-live="polite">点一下收集到的风铃，听听它的声音</p><ul class="abs">${bells}</ul>
-      <h3>背景<small>${ns} / ${o.scenes.length}</small></h3><div class="ass">${scenes}</div>
-      <button class="auto${o.auto ? ' on' : ''}" data-scene="auto" aria-pressed="${!!o.auto}"><i aria-hidden="true"></i>背景跟随章节自动换</button>
+    show(`<h2>图鉴</h2><div class="atabs" role="tablist">
+        <button role="tab" data-tab="0" aria-selected="${!albTab}">风铃<small>${nb}/${o.bells.length}</small></button>
+        <button role="tab" data-tab="1" aria-selected="${!!albTab}">背景<small>${ns}/${o.scenes.length}</small></button></div>
+      <div class="alb" data-tab="${albTab}">
+      <div class="ap ap0"><p class="abi" aria-live="polite">点一下收集到的风铃，听听它的声音</p><ul class="abs">${bells}</ul></div>
+      <div class="ap ap1"><div class="ass">${scenes}</div>
+      <button class="auto${o.auto ? ' on' : ''}" data-scene="auto" aria-pressed="${!!o.auto}"><i aria-hidden="true"></i>背景跟随章节自动换</button></div>
       </div><div class="row"><button class="pbtn alt" data-act="close">关闭</button></div>`, 'album');
     if (again) { const c = $('card'); c.getAnimations().forEach(a => a.finish()); c.querySelector('.alb').scrollTop = keep; }
+    // the two tabs: switch in place, back to the top
+    $('card').querySelector('.atabs').addEventListener('click', e => {
+      const t = e.target.closest('[data-tab]'); if (!t) return;
+      albTab = +t.dataset.tab; const alb = $('card').querySelector('.alb'); alb.dataset.tab = albTab; alb.scrollTop = 0;
+      $('card').querySelectorAll('.atabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.tab === albTab)));
+    });
     // tap a collected bell: hear it and read where it comes from
     $('card').querySelector('.abs').addEventListener('click', e => {
       const btn = e.target.closest('.ab[data-k]'); if (!btn) return;
@@ -1263,11 +1274,14 @@ window.View = (() => {
   const SCENES = ViewShared.SCENES;
   const SCN = 'assets/img/scene/';
   let sceneNow = 0, FX = 'dusk', respawn = () => {};
+  // landscape screens get the 3:2 paintings (assets/img/wide); turning the screen swaps the picture in place
+  const WIDE = matchMedia('(min-aspect-ratio: 1/1)');
+  WIDE.addEventListener('change', () => { if (sceneNow) $('sceneBg').src = `${WIDE.matches ? 'assets/img/wide/' : SCN}scene-${sceneNow}.webp`; });
   function setScene(n) {
     n = SCENES[n] ? +n : 0; if (n === sceneNow) return;
     sceneNow = n; FX = SCENES[n].fx;
     const sky = document.querySelector('.sky'), img = $('sceneBg');
-    if (n) { img.src = `${SCN}scene-${n}.webp`; img.alt = ''; }
+    if (n) { img.src = `${WIDE.matches ? 'assets/img/wide/' : SCN}scene-${n}.webp`; img.alt = ''; }
     const go = () => { sky.dataset.scene = n; respawn(); };
     if (n && !img.complete) img.onload = go; else go();
   }

@@ -931,9 +931,9 @@ window.View = (() => {
         g.beginPath(); g.moveTo(ox + q * .18, oy + q * .52); g.lineTo(ox + q * .42, oy + q * .75); g.lineTo(ox + q * .82, oy + q * .25); g.stroke();
         g.restore();
       }
-      // bells of this cord
+      // bells of this cord (a string that was sent is in its gift box: only the paper tag stays)
       const n = x.length;
-      x.forEach((o, k) => {
+      if (!gone) x.forEach((o, k) => {
         const b = bells.get(o.id); if (!b) return;
         const st = fxState(b, t);
         const held = i === S.sel && k >= n - lift;
@@ -1434,7 +1434,7 @@ window.View = (() => {
     g.save(); g.translate(W / 2, top - 40); g.rotate(rot); g.translate(-W / 2, -(top - 40));
     g.fillStyle = cordPattern(); g.fillRect(sx + sw * .24 - 2, top - 40, 4, 46); g.fillRect(sx + sw * .76 - 2, top - 40, 4, 46);
     g.save(); g.shadowColor = '#0006'; g.shadowBlur = 16; g.shadowOffsetY = 14; pic(UI + 'plaque', sx, top, sw, sh); g.restore();
-    txt('叮铃铃', W / 2, top + sh * .175 + sh * .47 / 2 + 2, { size: sh * .32, color: '#c8372a', ls: .08, shadow: '#fff3e2', shadowY: 2, maxW: sw * .55 });
+    txt('铃当串串', W / 2, top + sh * .175 + sh * .47 / 2 + 2, { size: sh * .32, color: '#c8372a', ls: .08, shadow: '#fff3e2', shadowY: 2, maxW: sw * .55 });
     g.restore();
     // tagline
     let y = top + sh + 18;
@@ -1525,15 +1525,31 @@ window.View = (() => {
       if (sw > 0 && sh > 0 && ww > 0 && hh > 0) ctx.drawImage(im, sx[c], sy[r], sw, sh, dx[c], dy[r], ww, hh);
     }
   }
+  // the journey scroll (transparent around it) with a shadow that follows its shape, drawn once per size
+  let mapCache = null;
+  function drawMap(x, y, w, h) {
+    const k = Math.round(w) + 'x' + Math.round(h) + '@' + DPR;
+    if (!mapCache || mapCache.k !== k) {
+      const im = img(UI + 'map'); if (!im) return;
+      const pad = 40, cv = offscreen(Math.round((w + pad * 2) * DPR), Math.round((h + pad * 2) * DPR)), x2 = cv.getContext('2d');
+      x2.shadowColor = '#1b143099'; x2.shadowBlur = 24 * DPR; x2.shadowOffsetY = 16 * DPR;
+      x2.drawImage(im, pad * DPR, pad * DPR, w * DPR, h * DPR);
+      mapCache = { k, cv, pad };
+    }
+    g.drawImage(mapCache.cv, x - mapCache.pad, y - mapCache.pad, w + mapCache.pad * 2, h + mapCache.pad * 2);
+  }
   // the paper panel at one size, with its soft shadow, drawn once
   function panel(x, y, w, h) {
     const k = Math.round(w) + 'x' + Math.round(h) + '@' + DPR;
     let c = panelCache.get(k);
     if (!c) {
       const im = img(UI + 'panel'); if (!im) { rr(x, y, w, h, 18); g.fillStyle = '#fff8ec'; g.fill(); return; }
-      const pad = 40, cv = offscreen(Math.round((w + pad * 2) * DPR), Math.round((h + pad * 2) * DPR)), x2 = cv.getContext('2d');
-      x2.scale(DPR, DPR); x2.shadowColor = '#1b143077'; x2.shadowBlur = 26; x2.shadowOffsetY = 16;
-      nine(im, pad, pad, w, h, [72, 108, 90, 108], [36, 54, 45, 54], x2);
+      // the nine pieces go on a flat sheet first: drawn with the shadow on, each piece would shade its neighbours
+      const pad = 40, flat = offscreen(Math.round(w * DPR), Math.round(h * DPR)), f2 = flat.getContext('2d');
+      f2.scale(DPR, DPR); nine(im, 0, 0, w, h, [72, 108, 90, 108], [36, 54, 45, 54], f2);
+      const cv = offscreen(Math.round((w + pad * 2) * DPR), Math.round((h + pad * 2) * DPR)), x2 = cv.getContext('2d');
+      x2.shadowColor = '#1b143077'; x2.shadowBlur = 26 * DPR; x2.shadowOffsetY = 16 * DPR;
+      x2.drawImage(flat, pad * DPR, pad * DPR);
       c = { cv, pad }; if (panelCache.size > 12) panelCache.clear(); panelCache.set(k, c);
     }
     g.drawImage(c.cv, x - c.pad, y - c.pad, w + c.pad * 2, h + c.pad * 2);
@@ -2038,21 +2054,37 @@ window.View = (() => {
      Album: every bell kind and background, collected or not. Tap a bell to hear it and read its source.
      o: {bells: [{id, got, chapter}], scenes: [{id, got}], scene, auto}
      ====================================================================================================== */
-  let albSel = -1;
+  let albSel = -1, albTab = 0;   // albTab: 0 bells, 1 backgrounds
   function album(o) {
     const again = modal && modal.o.cls === 'album';
-    if (!again) albSel = -1;
+    if (!again) { albSel = -1; albTab = 0; }
     const nb = o.bells.filter(b => b.got).length, ns = o.scenes.filter(x => x.got).length;
     const bl = o.bells.filter(b => TEAS[b.id]), sl = o.scenes.filter(x => SCENES[x.id]);
     const geo = w => { const cols = Math.max(4, Math.floor((w + 4) / 56)), bw = (w - (cols - 1) * 4) / cols, bh = 62; const sw = (w - 16) / 3, sh = sw * 1.5 + 26; return { cols, bw, bh, sw, sh }; };
-    const H3 = 32, CAP = 46;
-    const height = w => { const q = geo(w); return H3 + CAP + 8 + Math.ceil(bl.length / q.cols) * (q.bh + 6) + 6 + H3 + Math.ceil(sl.length / 3) * (q.sh + 8) + 44; };
-    const head = (x, y, a, b) => { const tw = txt(a, x, y + H3 / 2 + 2, { size: 18, align: 'left', color: '#c8372a', ls: .06 }); txt(b, x + tw + 8, y + H3 / 2 + 4, { size: 13, font: NUM, weight: 600, align: 'left', color: '#9a7a64' }); };
+    const CAP = 46;
+    const height = w => { const q = geo(w); return albTab ? Math.ceil(sl.length / 3) * (q.sh + 8) + 44 : CAP + 8 + Math.ceil(bl.length / q.cols) * (q.bh + 6); };
+    // two tabs: 风铃 | 背景
+    const tabs = B.custom(46, (x, y, w) => {
+      const gap = 8, tw = (w - gap) / 2, th = 36;
+      [['风铃', nb, o.bells.length], ['背景', ns, o.scenes.length]].forEach(([lab, a, b], k) => {
+        const tx = x + k * (tw + gap), on = albTab === k, id = 'at' + k, pr = isPressed(id);
+        g.save(); g.translate(0, pr ? 1 : 0);
+        rr(tx, y, tw, th, th / 2);
+        if (on) { const gr = g.createLinearGradient(0, y, 0, y + th); gr.addColorStop(0, '#f37a5c'); gr.addColorStop(1, '#d9473a'); g.fillStyle = gr; g.fill(); }
+        else { g.fillStyle = '#fff3e2'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#efc8b2'; g.stroke(); }
+        g.font = font(17, CUTE); const lw = g.measureText(lab).width; g.font = font(13, NUM, 600); const nw = g.measureText(`${a}/${b}`).width;
+        const sx = tx + (tw - lw - 6 - nw) / 2;
+        txt(lab, sx, y + th / 2 + 1, { size: 17, align: 'left', color: on ? '#fff' : '#a0523e', ls: .04 });
+        txt(`${a}/${b}`, sx + lw + 6, y + th / 2 + 2, { size: 13, font: NUM, weight: 600, align: 'left', color: on ? '#ffe6dc' : '#b59580' });
+        g.restore();
+        hit({ x: tx, y, w: tw, h: th }, () => { if (albTab === k) return; albTab = k; if (scroller) scroller.y = 0; dirty(); }, { id });
+      });
+    });
     const list = {
       flex: true, h: height,
       draw(x, y, w) {
         const q = geo(w);
-        head(x, y, '风铃', `${nb} / ${o.bells.length}`); y += H3;
+        if (!albTab) {
         // caption
         rr(x, y, w, CAP, 12); g.fillStyle = '#fff7ec'; g.fill(); g.save(); g.setLineDash([4, 3]); g.lineWidth = 1.5; g.strokeStyle = '#ecc9b4'; g.stroke(); g.restore();
         if (albSel >= 0 && TEAS[albSel]) { const t2 = TEAS[albSel]; txt(t2.z, x + 10, y + (t2.s ? 15 : CAP / 2), { size: 16, align: 'left', color: '#c8372a', ls: .04 }); if (t2.s) txt(t2.s, x + 10, y + 33, { size: 12, font: SYS, align: 'left', color: '#7a4a3a', maxW: w - 20 }); }
@@ -2067,8 +2099,8 @@ window.View = (() => {
           txt(b.got ? TEAS[b.id].z : `第${CHN[b.chapter] || b.chapter + 1}章`, bx + q.bw / 2, by + q.bh - 10, { size: 12, color: b.got ? '#7a4a3a' : '#ae9a88', maxW: q.bw - 4 });
           if (b.got) hit({ x: bx, y: by, w: q.bw, h: q.bh }, () => { albSel = b.id; voice(b.id, 0, .7); dirty(); }, { id: 'ab' + b.id });
         });
-        y += Math.ceil(bl.length / q.cols) * (q.bh + 6) + 6;
-        head(x, y, '背景', `${ns} / ${o.scenes.length}`); y += H3;
+        return;
+        }
         sl.forEach((x2, j) => {
           const on = x2.id === o.scene, bx = x + (j % 3) * (q.sw + 8), by = y + Math.floor(j / 3) * (q.sh + 8), name = SCENES[x2.id].z.replace(/ · /g, '·');
           rr(bx, by, q.sw, q.sh, 12); g.fillStyle = '#fff7ec'; g.fill(); g.lineWidth = 2; g.strokeStyle = on ? '#e8604a' : '#f2d3c4'; g.stroke();
@@ -2091,7 +2123,7 @@ window.View = (() => {
         hit({ x: ax, y: ay, w: aw, h: 30 }, () => act({ scene: 'auto' }), { id: 'auto' });
       }
     };
-    openCard({ cls: 'album', title: '图鉴', blocks: [list, B.gap(10), B.row([{ label: '关闭', alt: true, act: 'close' }])], w: 370 });
+    openCard({ cls: 'album', title: '图鉴', blocks: [tabs, list, B.gap(10), B.row([{ label: '关闭', alt: true, act: 'close' }])], w: 370 });
   }
 
   /* ======================================================================================================
@@ -2117,8 +2149,7 @@ window.View = (() => {
       g.save(); g.globalAlpha = Math.min(1, pop * 1.6); g.translate(W / 2, y0 + tot / 2); g.scale(sc, sc); g.translate(-W / 2, -(y0 + tot / 2));
       const my = y0 + rh - 22;
       hit({ x: x0, y: y0, w: mw, h: tot }, () => {});
-      g.save(); g.shadowColor = '#1b143099'; g.shadowBlur = 24; g.shadowOffsetY = 16; rr(x0, my, mw, mh, 6); g.fillStyle = '#e8d6b0'; g.fill(); g.restore();
-      g.save(); rr(x0, my, mw, mh, 6); g.clip(); pic(UI + 'map', x0, my, mw, mh); g.restore();
+      drawMap(x0, my, mw, mh);
       const sec = t / 1000;
       ch.forEach((c, i) => {
         const p = JPOS[i]; if (!p) return;
@@ -2282,5 +2313,5 @@ window.View = (() => {
   return { TEAS, BELLS: TEAS, SCENES, teachKinds: ['seal', 'hook', 'link', 'box', 'lock', 'gold'], reduce, onInput,
     render, resetBoard, shake, toast, served, show, hide, isOpen, setMuted, wake, sfx, marks,
     win, stuck, ad, pay, daily, teach, meet, levels, album, journey, chest, goals, unlock, interstitial, coins,
-    _dbg: { L, bells, get G() { return G; }, get modal() { return modal; }, HIT, showWin } };   // for the test page
+    _dbg: { L, bells, get G() { return G; }, get modal() { return modal; }, get S() { return lastS; }, HIT, showWin } };   // for the test page
 })();

@@ -29,7 +29,7 @@
 (typeof window !== 'undefined' ? window : typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).Platform = (() => {
   const CONFIG = {
     adUnit: { wechat: '', douyin: '', taptap: '' },  // e.g. 'adunit-xxxxxxxxxxxxxxxx'
-    shareTitle: '叮铃铃：来帮我把风铃挂整齐！',
+    shareTitle: '铃当串串：来帮我把风铃挂整齐！',
     // Optional share image (5:4). WeChat: package path or URL. Douyin: no network URLs since 2024-05; prefer a
     // console-approved template (shareTemplateId). Empty = the platform uses a screenshot / default.
     shareImage: 'assets/img/share-card.jpg',   // 1000x800 (5:4), made by the UI session

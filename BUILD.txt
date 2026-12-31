@@ -1,1 +1,1 @@
-origin/main 084c16f 2026-12-29 11:36 Free claims in the views: 免费领取 instead of video offers
+origin/main 1bf2958 2026-12-31 11:00 Fix portrait styles lost after the landscape block; TapTap store images
